@@ -123,9 +123,9 @@ export function ItemRow({
         {item.context ? <div className={`text-[12.5px] leading-snug text-muted ${compact ? 'line-clamp-2' : ''}`}>{item.context}</div> : null}
         {reasons ? <div className="text-[12.5px] text-muted">{reasons}</div> : null}
         {!compact ? <SourceLine item={item} /> : null}
-        {item.targetKey ? <TargetPicker item={item} /> : null}
+        {item.targetKey ? <TargetPicker item={item} onAdd={() => resolve(item, contextGoal(item))} /> : null}
         <RowActions
-          onResolve={() => resolve(item, item.targetKey ? contextGoal(item) : undefined)}
+          onResolve={item.targetKey ? undefined : () => resolve(item)}
           onLater={!item.dueDate || item.dueDate <= today() ? () => call('items.update', item.id, { dueDate: tomorrow() }) : undefined}
           dismiss={<DismissButton item={item} label="No hace falta" align="left" />}
         />
@@ -151,7 +151,7 @@ const contextGoal = (item: Item) =>
   `Añade este contexto como comentario en ${item.targetKey}: ${item.context ?? item.title}.${item.sourceRef ? ` Origen: ${item.sourceRef}.` : ''} Enséñame el comentario y pídeme OK antes de escribirlo.`
 
 /** El ticket donde va el contexto: viene el que propone Claude y se puede cambiar. */
-function TargetPicker({ item }: { item: Item }) {
+function TargetPicker({ item, onAdd }: { item: Item; onAdd: () => void }) {
   const { data } = useData<{ snapshot: JiraSnapshot | null }>('jira.get', [], ['jira'])
   const open = data?.snapshot?.initiatives.filter((i) => !/done/i.test(i.status)) ?? []
   const options = open.some((i) => i.key === item.targetKey) ? open : [{ key: item.targetKey!, title: '' }, ...open]
@@ -170,6 +170,9 @@ function TargetPicker({ item }: { item: Item }) {
           </option>
         ))}
       </select>
+      <Button size="sm" variant="primary" onClick={onAdd} title="Claude prepara el comentario en ese ticket y te pide OK antes de escribirlo">
+        <Icon name="check" /> Añadir
+      </Button>
     </div>
   )
 }
@@ -178,12 +181,14 @@ function TargetPicker({ item }: { item: Item }) {
  * Lo mismo en todas las filas de tareas, al pasar el ratón: resolver con Claude,
  * dejarlo para mañana y quitarlo porque no hace falta (Claude aprende de esto).
  */
-export function RowActions({ onResolve, onLater, dismiss }: { onResolve: () => void; onLater?: () => void; dismiss: React.ReactNode }) {
+export function RowActions({ onResolve, onLater, dismiss }: { onResolve?: () => void; onLater?: () => void; dismiss: React.ReactNode }) {
   return (
     <div className="-ml-2 mt-1 hidden flex-wrap items-center gap-0.5 group-hover:flex focus-within:flex">
-      <Button size="sm" variant="ghost" onClick={onResolve} title="Resolver con Claude">
-        <Icon name="sparkles" className="text-clay" /> Resolver
-      </Button>
+      {onResolve ? (
+        <Button size="sm" variant="ghost" onClick={onResolve} title="Resolver con Claude">
+          <Icon name="sparkles" className="text-clay" /> Resolver
+        </Button>
+      ) : null}
       {onLater ? (
         <Button size="sm" variant="ghost" onClick={onLater} title="Pasa a mañana">
           Ahora no
