@@ -88,8 +88,8 @@ type Kind = 'tarea' | 'contexto' | 'iniciativa'
 /** Etiqueta corta arriba de cada tarjeta: de un vistazo, qué es. */
 const KIND: Record<Kind, { text: string; icon: 'check' | 'notes' | 'flag'; pill: string; bar: string }> = {
   tarea: { text: 'Tarea', icon: 'check', pill: 'bg-clay text-clay-ink', bar: 'border-clay' },
-  contexto: { text: 'Contexto', icon: 'notes', pill: 'bg-accent text-white', bar: 'border-accent' },
-  iniciativa: { text: 'Iniciativa', icon: 'flag', pill: 'bg-accent text-white', bar: 'border-accent' }
+  contexto: { text: 'Contexto', icon: 'notes', pill: 'bg-warning text-page', bar: 'border-warning' },
+  iniciativa: { text: 'Iniciativa', icon: 'flag', pill: 'bg-warning text-page', bar: 'border-warning' }
 }
 
 function KindLabel({ kind }: { kind: Kind }) {
@@ -102,7 +102,7 @@ function KindLabel({ kind }: { kind: Kind }) {
   )
 }
 
-/** Cada tarjeta lleva una barra de color a la izquierda: roja para tareas, azul para contexto. */
+/** Cada tarjeta lleva una barra de color a la izquierda: roja para tareas, ámbar para contexto. */
 const cardCls = 'flex items-start gap-3 border-b border-line py-3 last:border-0'
 const innerCls = (kind: Kind) => `min-w-0 flex-1 border-l-2 pl-3 ${KIND[kind].bar}`
 
