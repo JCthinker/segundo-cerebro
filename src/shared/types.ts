@@ -1,5 +1,7 @@
 export type ItemKind = 'promise' | 'deadline' | 'task' | 'decision'
 export type ItemStatus = 'proposed' | 'active' | 'done' | 'dismissed' | 'renegotiated'
+/** Producto: tiene que ver con Jira (ROAD, FP). JC: cosas tuyas. */
+export type ItemTag = 'producto' | 'jc'
 export type SourceType = 'note' | 'capture' | 'calendar' | 'file' | 'transcript' | 'mcp' | 'manual'
 
 export interface Item {
@@ -19,6 +21,8 @@ export interface Item {
   context?: string | null
   /** Por qué lo descartaste (para que Claude aprenda qué no proponerte). */
   dismissReason?: string | null
+  /** Etiqueta elegida a mano; si es null se deduce (ver shared/tags). */
+  tag?: ItemTag | null
   createdAt: string
   updatedAt: string
   doneAt: string | null
@@ -193,13 +197,14 @@ export interface TodayView {
   events: CalendarEvent[]
   brief: Brief | null
   areas: Area[]
+  /** Lo que espera en el buzón: lo detectado y las novedades. */
   proposedCount: number
   /** Lo detectado que espera tu confirmación. */
   proposed: Item[]
+  /** Reuniones de las dos últimas semanas que ya han pasado, para ver qué tareas suyas se quedaron sin hacer. */
+  pastEvents: CalendarEvent[]
   /** Flujo de producto · para hoy (sin lo que has ocultado). */
   flow: FlowItem[]
-  /** Encargos activos (lo que te han pedido). */
-  encargos: number
   /** Si ya respondiste a «lo que toca esta semana» de este brief. */
   weeklyAnswered: boolean
   /** Por reunión: tipo, qué llevar según Jira y su nota, si existe. */

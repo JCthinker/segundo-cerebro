@@ -1,6 +1,7 @@
-import type { Area, Item, ScoredItem } from '@shared/types'
+import type { Area, Item, ItemTag, ScoredItem } from '@shared/types'
 import { formatRelative } from '@shared/dates'
 import { toolFromRef } from '@shared/dedupe'
+import { itemTag, TAG_LABEL } from '@shared/tags'
 import { call } from '../api'
 import { useNav } from '../nav'
 import { Button, Icon, Pill } from './ui'
@@ -18,6 +19,15 @@ export function DuePill({ item, atRisk }: { item: Item; atRisk?: boolean }) {
   const soon = item.dueDate <= t || rel === 'mañana'
   const tone = overdue || atRisk ? 'danger' : soon ? 'warning' : 'neutral'
   return <Pill tone={tone}>{overdue ? `Atrasada · ${rel}` : atRisk ? `En riesgo · ${rel}` : rel}</Pill>
+}
+
+/** «Producto» (tiene que ver con Jira) o «JC» (cosas tuyas). */
+export function TagPill({ item }: { item: Item }) {
+  return <TagLabel tag={itemTag(item)} />
+}
+
+export function TagLabel({ tag }: { tag: ItemTag }) {
+  return <Pill tone={tag === 'producto' ? 'clay' : 'info'}>{TAG_LABEL[tag]}</Pill>
 }
 
 export function SourceLine({ item, full }: { item: Item; full?: boolean }) {
@@ -107,7 +117,8 @@ export function ItemRow({
         {!compact ? <SourceLine item={item} /> : null}
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
-        {item.person ? <Pill tone="clay">→ {item.person}</Pill> : null}
+        <TagPill item={item} />
+        {item.person ? <Pill tone="neutral">→ {item.person}</Pill> : null}
         {area && !compact ? <Pill tone="neutral">{area.name}</Pill> : null}
         <DuePill item={item} atRisk={scored?.atRisk} />
         <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">

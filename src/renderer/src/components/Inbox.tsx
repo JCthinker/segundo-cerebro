@@ -2,10 +2,13 @@ import { useState } from 'react'
 import type { JiraSnapshot } from '@shared/jira'
 import { readAgo } from '@shared/jira'
 import { explainNewsPrompt, type NewsEntry, type NewsTarget } from '@shared/news'
-import type { ScoredItem } from '@shared/types'
+import { parseDay } from '@shared/dates'
+import type { Item, ScoredItem } from '@shared/types'
 import { call, useAction, useData } from '../api'
 import { useNav } from '../nav'
-import { Button, Card, ErrorNote, Icon, inputCls, SectionLabel } from './ui'
+import { DismissButton } from './Dismiss'
+import { SourceLine, TagPill } from './ItemRow'
+import { Button, Card, ErrorNote, Icon, inputCls, Pill, SectionLabel } from './ui'
 
 interface NewsView {
   pending: NewsEntry[]
@@ -13,8 +16,11 @@ interface NewsView {
   last: string | null
 }
 
-/** Novedades: lo nuevo de tus herramientas, con lo que Claude propone hacer. Tú decides. */
-export function NewsBox({ items }: { items: ScoredItem[] }) {
+/**
+ * El buzón: todo lo que Claude ha detectado (en tus notas, reuniones y herramientas) y espera
+ * a que lo apruebes. Nada cuenta como tarea hasta que dices que sí.
+ */
+export function Inbox({ proposed, items }: { proposed: Item[]; items: ScoredItem[] }) {
   const { data } = useData<NewsView>('news.get', [], ['news'])
   const { data: jira } = useData<{ snapshot: JiraSnapshot | null }>('jira.get', [], ['jira'])
   const review = useAction(() => call('news.review'))
@@ -25,13 +31,22 @@ export function NewsBox({ items }: { items: ScoredItem[] }) {
     ...(jira?.snapshot?.initiatives.filter((i) => !/done/i.test(i.status)).map((i) => ({ kind: 'road' as const, id: i.key, title: i.title })) ?? []),
     ...items.map((s) => ({ kind: 'item' as const, id: s.item.id, title: s.item.title }))
   ]
-  const shown = all ? data.pending : data.pending.slice(0, 4)
+  const rows = [...proposed.map((i) => ({ key: `i:${i.id}`, el: <DetectedRow key={i.id} i={i} /> })), ...data.pending.map((n) => ({ key: `n:${n.id}`, el: <NewsRow key={n.id} n={n} targets={targets} /> }))]
+  const shown = all ? rows : rows.slice(0, 4)
+  const confirmAll = async () => {
+    for (const i of proposed) await call('items.update', i.id, { status: 'active' })
+  }
 
   return (
     <>
       <SectionLabel
         right={
           <span className="flex items-center gap-2 text-[12px] text-faint">
+            {proposed.length > 1 ? (
+              <Button size="sm" variant="ghost" onClick={() => void confirmAll()} title="Aprueba todas las tareas detectadas">
+                Aprobar las {proposed.length} tareas
+              </Button>
+            ) : null}
             {data.last ? `Leído ${readAgo(data.last, new Date())}` : null}
             <Button size="sm" variant="ghost" busy={busy} onClick={() => void review.run()}>
               {!busy ? <Icon name="refresh" /> : null} {busy ? 'Leyendo…' : 'Repasar ahora'}
@@ -39,26 +54,51 @@ export function NewsBox({ items }: { items: ScoredItem[] }) {
           </span>
         }
       >
-        Novedades{data.pending.length ? ` (${data.pending.length})` : ''}
+        Buzón{rows.length ? ` (${rows.length})` : ''}
       </SectionLabel>
       <ErrorNote>{review.error}</ErrorNote>
-      {data.pending.length ? (
+      {rows.length ? (
         <Card className="px-4">
-          {shown.map((n) => (
-            <NewsRow key={n.id} n={n} targets={targets} />
-          ))}
-          {data.pending.length > 4 ? (
+          {shown.map((r) => r.el)}
+          {rows.length > 4 ? (
             <button className="w-full py-2.5 text-[12.5px] text-muted hover:text-ink" onClick={() => setAll(!all)}>
-              {all ? 'Ver menos' : `Ver ${data.pending.length - 4} más`}
+              {all ? 'Ver menos' : `Ver ${rows.length - 4} más`}
             </button>
           ) : null}
         </Card>
       ) : (
         <Card className="px-4 py-4 text-center text-[13px] text-faint">
-          {busy ? 'Claude está leyendo lo nuevo de tus herramientas…' : 'Nada nuevo que repasar. Claude vuelve a mirar cada 2 horas.'}
+          {busy ? 'Claude está leyendo lo nuevo de tus herramientas…' : 'Nada que aprobar. Claude vuelve a mirar cada 2 horas.'}
         </Card>
       )}
     </>
+  )
+}
+
+/** Una tarea que Claude ha sacado de tus notas o reuniones: la apruebas y pasa a tu lista. */
+function DetectedRow({ i }: { i: Item }) {
+  const { editItem } = useNav()
+  return (
+    <div className="flex items-start gap-3 border-b border-line py-3 last:border-0">
+      <div className="min-w-0 flex-1">
+        <button className="text-left text-[13.5px] font-medium hover:underline" onClick={() => editItem(i)}>
+          {i.title}
+          {i.person ? <span className="font-normal text-clay"> → {i.person}</span> : null}
+        </button>
+        {i.context ? <p className="mt-0.5 text-[13px] leading-snug text-muted">{i.context}</p> : null}
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+          <TagPill item={i} />
+          {i.dueDate ? <Pill>Vence {parseDay(i.dueDate).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' })}</Pill> : null}
+        </div>
+        <SourceLine item={i} />
+      </div>
+      <div className="flex shrink-0 gap-1">
+        <DismissButton item={i} />
+        <Button size="sm" variant="primary" onClick={() => call('items.update', i.id, { status: 'active' })}>
+          <Icon name="check" /> Aprobar
+        </Button>
+      </div>
+    </div>
   )
 }
 
@@ -78,7 +118,7 @@ function NewsRow({ n, targets }: { n: NewsEntry; targets: NewsTarget[] }) {
       ? { text: `Añadir a ${n.target.kind === 'road' ? `${n.target.id} ` : ''}«${n.target.title}»`, button: 'Añadir' }
       : n.action === 'product'
         ? { text: `Para producto: «${n.title}»`, button: 'Llevar a producto' }
-        : { text: `Nuevo encargo: «${n.title}»`, button: 'Crear encargo' }
+        : { text: `Nueva tarea (JC): «${n.title}»`, button: 'Crear tarea' }
 
   return (
     <div className="border-b border-line py-3 last:border-0">
@@ -154,7 +194,7 @@ function NewsRow({ n, targets }: { n: NewsEntry; targets: NewsTarget[] }) {
           </Button>
           {n.action !== 'encargo' ? (
             <Button size="sm" variant="ghost" onClick={() => decide.run({ how: 'asEncargo' })}>
-              Es un encargo
+              Es una tarea mía
             </Button>
           ) : null}
           <Button size="sm" variant="ghost" onClick={() => setMode('dismiss')}>

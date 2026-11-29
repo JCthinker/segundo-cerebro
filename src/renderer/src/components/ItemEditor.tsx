@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { addDays, toDay } from '@shared/dates'
 import { noteWhen, type ItemNote } from '@shared/item-notes'
-import type { Area, Item, ItemKind, ItemStatus } from '@shared/types'
+import type { Area, Item, ItemKind, ItemStatus, ItemTag } from '@shared/types'
+import { itemTag, TAG_LABEL } from '@shared/tags'
 import { call, useAction, useData } from '../api'
 import { useNav } from '../nav'
 import { SourceLine } from './ItemRow'
@@ -108,6 +109,13 @@ export function ItemEditor({ item, defaults, onClose }: { item: Item | null; def
 
           {/* Derecha: los datos */}
           <div className="space-y-3">
+            <Field label="Etiqueta" hint="Producto: tiene que ver con Jira. JC: cosas tuyas">
+              <select className={inputCls} value={f.tag ?? ''} onChange={(e) => set('tag', (e.target.value || null) as ItemTag | null)}>
+                <option value="">Automática ({TAG_LABEL[itemTag({ ...f, title: f.title ?? '', tag: null } as Item)]})</option>
+                <option value="producto">{TAG_LABEL.producto}</option>
+                <option value="jc">{TAG_LABEL.jc}</option>
+              </select>
+            </Field>
             <Field label="Tipo">
               <select className={inputCls} value={f.kind} onChange={(e) => set('kind', e.target.value as ItemKind)}>
                 <option value="promise">Promesa a alguien</option>

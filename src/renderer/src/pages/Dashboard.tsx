@@ -1,23 +1,26 @@
 import { useState } from 'react'
-import type { AiStatus, Brief, CalendarEvent, FlowItem, Item, MeetingInfo, ScoredItem, TodayView } from '@shared/types'
-import { formatDayLong, parseDay } from '@shared/dates'
+import type { AiStatus, Brief, CalendarEvent, FlowItem, ItemTag, MeetingInfo, ScoredItem, TodayView } from '@shared/types'
+import { formatDayLong, parseDay, toDay } from '@shared/dates'
 import { isDone, planDays, todayIds, type DayPlan, type PlanEntry } from '@shared/plan'
-import { tasksByMeeting } from '@shared/meetings'
+import { placeByMeeting } from '@shared/meetings'
+import { itemTag, TAG_LABEL } from '@shared/tags'
 import { call, useAction, useData } from '../api'
-import { DismissButton } from '../components/Dismiss'
-import { NewsBox } from '../components/NewsBox'
-import { CheckButton, ItemRow, SourceLine } from '../components/ItemRow'
-import { Button, Card, ErrorNote, Icon, inputCls, Pill, SectionLabel, textareaCls } from '../components/ui'
+import { Inbox } from '../components/Inbox'
+import { CheckButton, ItemRow, TagLabel } from '../components/ItemRow'
+import { Button, Card, ErrorNote, Icon, inputCls, SectionLabel, textareaCls } from '../components/ui'
 import { useNav } from '../nav'
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
 const weekday = (day: string) => parseDay(day).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric' })
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
+type Filter = 'all' | ItemTag
+
 export function Dashboard({ ai, shortcut }: { ai: AiStatus | null; shortcut: string | null }) {
   const { editItem, go } = useNav()
-  const { data, error } = useData<TodayView>('today.get', [], ['items', 'events', 'brief', 'areas', 'workflow'])
+  const { data, error } = useData<TodayView>('today.get', [], ['items', 'events', 'brief', 'areas', 'workflow', 'news'])
   const gen = useAction((useAI: boolean) => call<Brief>('brief.generate', useAI))
+  const [filter, setFilter] = useState<Filter>('all')
 
   if (error) return <ErrorNote>{error}</ErrorNote>
   if (!data) return null
@@ -27,34 +30,51 @@ export function Dashboard({ ai, shortcut }: { ai: AiStatus | null; shortcut: str
   const byId = new Map(ranked.map((s) => [s.item.id, s]))
   const checklists: Checklists = new Map((brief?.prepare ?? []).map((p) => [p.eventId, { items: p.checklist, done: new Set(p.done ?? []) }]))
 
-  // Las tareas que hablan de una reunión («Llevar la propuesta al grooming») van debajo de ella, no en la lista.
+  // Las tareas que hablan de una reunión («Llevar la propuesta al grooming») solo salen debajo de ella.
+  // Si la reunión pasa y no se hicieron, quedan como pendientes en el calendario.
   const entries = [...plan.overdue, ...plan.days.flatMap((d) => d.entries), ...plan.later, ...plan.undated.map((s) => ({ s, note: null }))]
-  const byMeeting = tasksByMeeting(entries.map((e) => e.s.item), data.events, new Date())
+  const allEvents = [...data.pastEvents.filter((p) => !data.events.some((e) => e.id === p.id)), ...data.events]
+  const placed = placeByMeeting(entries.map((e) => e.s.item), allEvents, new Date())
   const entryById = new Map(entries.map((e) => [e.s.item.id, e]))
-  const tasksFor: MeetingTasks = (eventId) => (byMeeting.get(eventId) ?? []).map((id) => entryById.get(id)!).filter(Boolean)
-  const inMeeting = new Set([...byMeeting.values()].flat())
+  const eventById = new Map(allEvents.map((e) => [e.id, e]))
+  const tasksFor: MeetingTasks = (eventId) => (placed.upcoming.get(eventId) ?? []).map((id) => entryById.get(id)!).filter(Boolean)
+  const missed = placed.missed
+    .map((m) => ({ e: entryById.get(m.itemId)!, event: eventById.get(m.eventId)! }))
+    .filter((m) => m.e && m.event && !isDone(m.e.s))
+  const inMeeting = new Set([...[...placed.upcoming.values()].flat(), ...placed.missed.map((m) => m.itemId)])
 
-  // «Empieza por»: lo que eligió Claude en el brief o, sin brief, lo más urgente de hoy.
+  // Arriba de hoy, lo que eligió Claude en el brief o, sin brief, lo más urgente.
   // Si le has cambiado la fecha a algo que eligió Claude, ya no toca hoy y va a su nuevo día.
-  const urgent = [...plan.overdue, ...today.entries.filter((e) => !isDone(e.s))].sort((a, b) => b.s.score - a.s.score)
   const forToday = todayIds(plan)
   const briefTop = (brief?.top ?? []).filter((t) => byId.has(t.itemId) && forToday.has(t.itemId) && !inMeeting.has(t.itemId))
-  const top: { s: ScoredItem; why: string }[] = briefTop.length
-    ? briefTop.slice(0, 3).map((t) => ({ s: byId.get(t.itemId)!, why: t.why }))
-    : urgent.filter((e) => !inMeeting.has(e.s.item.id)).slice(0, 3).map((e) => ({ s: e.s, why: e.s.reasons.join(' · ') }))
-  const shown = new Set([...top.map((t) => t.s.item.id), ...inMeeting])
-  const notShown = (e: PlanEntry) => !shown.has(e.s.item.id)
+  const topIds = new Set(briefTop.slice(0, 3).map((t) => t.itemId))
+  const whyTop = new Map(briefTop.map((t) => [t.itemId, t.why]))
+  const keep = (s: ScoredItem) => !inMeeting.has(s.item.id) && (filter === 'all' || itemTag(s.item) === filter)
+  const visible = (list: PlanEntry[]) => list.filter((e) => keep(e.s))
+  const todayEntries = visible(today.entries).sort((a, b) => Number(topIds.has(b.s.item.id)) - Number(topIds.has(a.s.item.id)))
+  const flow = filter === 'jc' ? [] : data.flow
 
-  const overdue = plan.overdue.filter(notShown)
-  const todayRest = today.entries.filter(notShown)
+  const groups: { label: string; danger?: boolean; entries: PlanEntry[]; flow?: FlowItem[] }[] = [
+    { label: 'Atrasado', danger: true, entries: visible(plan.overdue) },
+    { label: 'Hoy', entries: todayEntries, flow },
+    ...next.map((d, i) => ({ label: i === 0 ? 'Mañana' : weekday(d.day), entries: visible(d.entries) })),
+    { label: 'Más adelante', entries: visible(plan.later) },
+    { label: 'Sin fecha', entries: plan.undated.filter(keep).map((s) => ({ s, note: null })) }
+  ]
+  const counts = { all: 0, producto: data.flow.length, jc: 0 }
+  for (const e of entries) {
+    if (inMeeting.has(e.s.item.id) || isDone(e.s)) continue
+    counts.all++
+    counts[itemTag(e.s.item)]++
+  }
+  counts.all += data.flow.length
+
   const meetingsToday = today.events.filter((e) => !e.allDay)
-  const undated = plan.undated.filter((s) => !shown.has(s.item.id))
-  const later = plan.later.filter(notShown).slice(0, 8)
-
+  const pendingToday = plan.overdue.length + today.entries.filter((e) => !isDone(e.s) && !inMeeting.has(e.s.item.id)).length + data.flow.length
   const subtitle = [
     plural(meetingsToday.length, 'reunión', 'reuniones'),
-    plural(top.length + todayRest.filter((e) => !isDone(e.s)).length, 'cosa para hoy', 'cosas para hoy'),
-    plan.overdue.length ? plural(plan.overdue.length, 'atrasada', 'atrasadas') : null
+    plural(pendingToday, 'cosa para hoy', 'cosas para hoy'),
+    data.proposedCount ? plural(data.proposedCount, 'cosa en el buzón', 'cosas en el buzón') : null
   ]
     .filter(Boolean)
     .join(' · ')
@@ -80,88 +100,82 @@ export function Dashboard({ ai, shortcut }: { ai: AiStatus | null; shortcut: str
 
       <QuickBox ai={ai} shortcut={shortcut} />
 
-      <NewsBox items={ranked} />
-
-      <FlowSection items={data.flow} />
+      <Inbox proposed={data.proposed} items={ranked} />
       {data.lessonsNew >= 5 ? (
         <button className="mt-2 flex items-center gap-1.5 text-[12.5px] text-muted hover:text-ink" onClick={() => go('notes', 'mi-flujo')}>
           <Icon name="sparkles" className="h-3.5 w-3.5 text-clay" /> Claude ha aprendido {data.lessonsNew} cosas de tus correcciones · Convertirlas en reglas de Mi flujo →
         </button>
       ) : null}
 
-      {overdue.length ? (
-        <>
-          <SectionLabel>Atrasado</SectionLabel>
-          <Card className="border-danger/30 px-4">
-            {overdue.map((e) => (
-              <ItemRow key={e.s.item.id} scored={e.s} areas={areas} why={e.note ?? undefined} compact />
-            ))}
-          </Card>
-        </>
-      ) : null}
-
-      <SectionLabel
-        right={
-          data.encargos ? (
-            <button className="text-[12.5px] text-muted hover:text-ink hover:underline" onClick={() => go('encargos')}>
-              {plural(data.encargos, 'encargo', 'encargos')} en total →
-            </button>
-          ) : null
-        }
-      >
-        Hoy · tareas y encargos
-      </SectionLabel>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-        <Card className="px-4 lg:col-span-3">
-          {top.length || todayRest.length || undated.length ? (
-            <>
-              {top.map(({ s, why }, i) => (
-                <ItemRow key={s.item.id} scored={s} areas={areas} index={i + 1} why={why} />
-              ))}
-              {todayRest.map((e) => (
-                <ItemRow key={e.s.item.id} scored={e.s} areas={areas} why={e.note ?? undefined} compact />
-              ))}
-              {undated.length ? (
-                <>
-                  <div className="border-b border-line pt-3 pb-1 text-[11.5px] font-medium tracking-wide text-faint uppercase">Sin fecha</div>
-                  {undated.map((s) => (
-                    <ItemRow key={s.item.id} scored={s} areas={areas} compact />
-                  ))}
-                </>
-              ) : null}
-            </>
-          ) : (
-            <div className="py-6 text-center text-[13px] text-muted">Nada pendiente para hoy.</div>
-          )}
-        </Card>
-        <Card className="divide-y divide-line px-4 lg:col-span-2">
-          {today.events.length ? (
-            today.events.map((e) => <Meeting key={e.id} e={e} checklist={checklists.get(e.id)} info={data.meetings?.[e.id]} tasks={tasksFor(e.id)} />)
-          ) : (
-            <div className="py-6 text-center text-[13px] text-faint">Sin reuniones hoy</div>
-          )}
-        </Card>
-      </div>
-
-      <SectionLabel>Próximos días</SectionLabel>
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {next.map((d, i) => (
-          <DayCard key={d.day} d={d} label={i === 0 ? 'Mañana' : weekday(d.day)} checklists={checklists} skip={shown} meetings={data.meetings ?? {}} tasksFor={tasksFor} />
-        ))}
-      </div>
-
-      <Detected items={data.proposed} />
-
-      {later.length ? (
-        <>
-          <SectionLabel>Más adelante</SectionLabel>
-          <Card className="px-3 py-1">
-            {later.map((e) => (
-              <MiniRow key={e.s.item.id} s={e.s} note={e.note} />
-            ))}
+        <div className="lg:col-span-3">
+          <SectionLabel
+            right={
+              <div className="flex gap-1">
+                {(
+                  [
+                    ['all', 'Todas'],
+                    ['producto', TAG_LABEL.producto],
+                    ['jc', TAG_LABEL.jc]
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    onClick={() => setFilter(id)}
+                    className={`h-6 rounded-md px-2 text-[12px] ${filter === id ? 'bg-ink text-page' : 'text-muted hover:bg-hover hover:text-ink'}`}
+                  >
+                    {label} <span className="opacity-60">{counts[id]}</span>
+                  </button>
+                ))}
+              </div>
+            }
+          >
+            Tareas
+          </SectionLabel>
+          <Card className="px-4">
+            {groups.some((g) => g.entries.length || g.flow?.length) ? (
+              groups
+                .filter((g) => g.entries.length || g.flow?.length)
+                .map((g) => (
+                  <div key={g.label}>
+                    <div className={`border-b border-line pt-3 pb-1 text-[11.5px] font-medium tracking-wide uppercase first-letter:uppercase ${g.danger ? 'text-danger' : 'text-faint'}`}>{g.label}</div>
+                    {g.flow?.map((f) => <FlowRow key={f.key} f={f} />)}
+                    {g.entries.map((e) => (
+                      <ItemRow key={e.s.item.id} scored={e.s} areas={areas} why={whyTop.get(e.s.item.id) ?? e.note ?? undefined} compact />
+                    ))}
+                  </div>
+                ))
+            ) : (
+              <div className="py-6 text-center text-[13px] text-muted">Nada pendiente.</div>
+            )}
           </Card>
-        </>
-      ) : null}
+        </div>
+
+        <div className="lg:col-span-2">
+          <SectionLabel>Calendario</SectionLabel>
+          {missed.length ? (
+            <Card className="mb-3 border-warning/40 px-4 py-2">
+              <div className="pb-1 text-[11.5px] font-medium tracking-wide text-warning uppercase">Pendiente de reuniones pasadas</div>
+              {missed.map(({ e, event }) => (
+                <MiniRow key={e.s.item.id} s={e.s} note={`Era para «${event.title}» · ${weekday(toDay(new Date(event.start)))} ${time(event.start)}`} />
+              ))}
+            </Card>
+          ) : null}
+          <Card className="divide-y divide-line px-4">
+            <div className="pt-3 text-[11.5px] font-medium tracking-wide text-faint uppercase">Hoy</div>
+            {today.events.length ? (
+              today.events.map((e) => <Meeting key={e.id} e={e} checklist={checklists.get(e.id)} info={data.meetings?.[e.id]} tasks={tasksFor(e.id)} />)
+            ) : (
+              <div className="py-4 text-center text-[13px] text-faint">Sin reuniones hoy</div>
+            )}
+            {next
+              .filter((d) => d.events.length)
+              .map((d) => (
+                <DayMeetings key={d.day} d={d} label={d.day === next[0]?.day ? 'Mañana' : weekday(d.day)} checklists={checklists} meetings={data.meetings ?? {}} tasksFor={tasksFor} />
+              ))}
+          </Card>
+        </div>
+      </div>
       <div className="h-10" />
     </div>
   )
@@ -264,22 +278,12 @@ function CheckItem({ eventId, text, done }: { eventId: string; text: string; don
   )
 }
 
-function DayCard({ d, label, checklists, skip, meetings, tasksFor }: { d: DayPlan; label: string; checklists: Checklists; skip: Set<string>; meetings: Record<string, MeetingInfo>; tasksFor: MeetingTasks }) {
+/** Las reuniones de un día próximo, con lo que hay que llevar y las tareas que van debajo. */
+function DayMeetings({ d, label, checklists, meetings, tasksFor }: { d: DayPlan; label: string; checklists: Checklists; meetings: Record<string, MeetingInfo>; tasksFor: MeetingTasks }) {
   const { go } = useNav()
-  const entries = d.entries.filter((e) => !skip.has(e.s.item.id))
-  const pending = entries.filter((e) => !isDone(e.s)).length
-  const empty = !d.events.length && !entries.length
   return (
-    <Card className={`px-3 py-2.5 ${empty ? 'opacity-60' : ''}`}>
-      <div className="mb-1 flex items-baseline gap-2">
-        <span className="text-[13px] font-semibold first-letter:uppercase">{label}</span>
-        <span className="ml-auto text-[11.5px] text-faint">
-          {[d.events.filter((e) => !e.allDay).length ? plural(d.events.filter((e) => !e.allDay).length, 'reunión', 'reuniones') : null, pending ? plural(pending, 'cosa', 'cosas') : null]
-            .filter(Boolean)
-            .join(' · ')}
-        </span>
-      </div>
-      {empty ? <div className="py-2 text-[12.5px] text-faint">Libre</div> : null}
+    <div className="py-2.5">
+      <div className="mb-1 text-[11.5px] font-medium tracking-wide text-faint uppercase first-letter:uppercase">{label}</div>
       {d.events.map((e) => {
         const list = checklists.get(e.id)
         return (
@@ -319,11 +323,7 @@ function DayCard({ d, label, checklists, skip, meetings, tasksFor }: { d: DayPla
           </div>
         )
       })}
-      {d.events.length && entries.length ? <div className="my-1 border-t border-line" /> : null}
-      {entries.map((e) => (
-        <MiniRow key={e.s.item.id} s={e.s} note={e.note} />
-      ))}
-    </Card>
+    </div>
   )
 }
 
@@ -342,52 +342,6 @@ function MiniRow({ s, note }: { s: ScoredItem; note: string | null }) {
         {note && !done ? <div className="text-[11.5px] text-faint">{note}</div> : null}
       </div>
     </div>
-  )
-}
-
-function Detected({ items }: { items: Item[] }) {
-  const { editItem } = useNav()
-  if (!items.length) return null
-  const confirm = (i: Item) => call('items.update', i.id, { status: 'active' })
-  return (
-    <>
-      <SectionLabel
-        right={
-          items.length > 1 ? (
-            <Button size="sm" variant="ghost" onClick={async () => { for (const i of items) await confirm(i) }}>
-              Confirmar todo
-            </Button>
-          ) : null
-        }
-      >
-        Nuevo detectado ({items.length})
-      </SectionLabel>
-      <Card className="px-4">
-        <p className="border-b border-line py-2 text-[12px] text-faint">Claude lo encontró en tus notas, calendario y herramientas. No cuenta hasta que lo confirmas.</p>
-        {items.map((i) => (
-          <div key={i.id} className="flex items-start gap-3 border-b border-line py-2.5 last:border-0">
-            <div className="min-w-0 flex-1">
-              <button className="text-left font-medium hover:underline" onClick={() => editItem(i)}>
-                {i.title}
-                {i.person ? <span className="font-normal text-clay"> → {i.person}</span> : null}
-              </button>
-              {i.context ? <p className="mt-0.5 text-[13px] leading-snug text-muted">{i.context}</p> : null}
-              <div className="mt-1 flex flex-wrap gap-1.5">
-                {i.dueDate ? <Pill>Vence {parseDay(i.dueDate).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' })}</Pill> : null}
-                {i.prepDays ? <Pill>{plural(i.prepDays, 'día', 'días')} de preparación</Pill> : null}
-              </div>
-              <SourceLine item={i} />
-            </div>
-            <div className="flex shrink-0 gap-1">
-              <DismissButton item={i} />
-              <Button size="sm" variant="primary" onClick={() => confirm(i)}>
-                <Icon name="check" /> Confirmar
-              </Button>
-            </div>
-          </div>
-        ))}
-      </Card>
-    </>
   )
 }
 
@@ -500,53 +454,36 @@ function Weekly({ text, answered }: { text: string; answered: boolean }) {
   )
 }
 
-/** Flujo de producto · para hoy: lo que hay que mover en Jira, con su porqué. */
-function FlowSection({ items }: { items: FlowItem[] }) {
+/** Algo que hay que mover en Jira para que el flujo de producto siga: va en la lista de hoy, con etiqueta Producto. */
+function FlowRow({ f }: { f: FlowItem }) {
   const { talk, openInitiative } = useNav()
-  const [all, setAll] = useState(false)
-  if (!items.length) return null
-  const shown = all ? items : items.slice(0, 5)
-  const hide = (f: FlowItem, how: 'later' | 'notNeeded' | 'done') => call('flow.hide', f.key, how, f.title)
+  const hide = (how: 'later' | 'notNeeded' | 'done') => call('flow.hide', f.key, how, f.title)
   return (
-    <>
-      <SectionLabel>Flujo de producto · para hoy</SectionLabel>
-      <Card className="px-4">
-        {shown.map((f, i) => (
-          <div key={f.key} className="group flex items-start gap-3 border-b border-line py-3 last:border-0">
-            <span className="mt-0.5 w-5 shrink-0 text-[13px] font-semibold text-clay tabular-nums">{i + 1}</span>
-            <div className="min-w-0 flex-1">
-              <div className="font-medium">
-                {f.title}
-                {f.ref ? (
-                  <button className="ml-2 text-[12px] font-normal text-faint hover:text-ink hover:underline" onClick={() => (/^[A-Z]+-\d+$/.test(f.ref ?? '') ? openInitiative(f.ref!) : f.url && call('shell.open', f.url))}>
-                    {f.ref}
-                  </button>
-                ) : null}
-              </div>
-              <p className="mt-0.5 text-[13px] leading-snug text-muted">{f.why}</p>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                <Button size="sm" variant="claude" onClick={() => talk(`Ayúdame con esto del flujo de producto: «${f.title}»${f.ref ? ` (${f.ref})` : ''}. ${f.why}`)}>
-                  <Icon name="sparkles" /> Hacer con Claude
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => hide(f, 'done')}>
-                  <Icon name="check" /> Hecho
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => hide(f, 'later')}>
-                  Ahora no
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => hide(f, 'notNeeded')} title="Claude lo apunta para no volver a proponerlo así">
-                  No hace falta
-                </Button>
-              </div>
-            </div>
-          </div>
-        ))}
-        {items.length > 5 ? (
-          <button className="w-full py-2.5 text-[12.5px] text-muted hover:text-ink" onClick={() => setAll(!all)}>
-            {all ? 'Ver menos' : `Ver ${items.length - 5} más`}
-          </button>
-        ) : null}
-      </Card>
-    </>
+    <div className="group flex items-start gap-3 border-b border-line py-2.5 last:border-0">
+      <CheckButton done={false} onClick={() => hide('done')} />
+      <div className="min-w-0 flex-1">
+        <div className="font-medium">
+          {f.title}
+          {f.ref ? (
+            <button className="ml-2 text-[12px] font-normal text-faint hover:text-ink hover:underline" onClick={() => (/^[A-Z]+-\d+$/.test(f.ref ?? '') ? openInitiative(f.ref!) : f.url && call('shell.open', f.url))}>
+              {f.ref}
+            </button>
+          ) : null}
+        </div>
+        <div className="text-[12.5px] leading-snug text-muted line-clamp-2">{f.why}</div>
+        <div className="mt-1 hidden flex-wrap gap-1.5 group-hover:flex">
+          <Button size="sm" variant="claude" onClick={() => talk(`Ayúdame con esto del flujo de producto: «${f.title}»${f.ref ? ` (${f.ref})` : ''}. ${f.why}`)}>
+            <Icon name="sparkles" /> Hacer con Claude
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => hide('later')}>
+            Ahora no
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => hide('notNeeded')} title="Claude lo apunta para no volver a proponerlo así">
+            No hace falta
+          </Button>
+        </div>
+      </div>
+      <TagLabel tag="producto" />
+    </div>
   )
 }

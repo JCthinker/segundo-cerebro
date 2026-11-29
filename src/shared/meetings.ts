@@ -99,20 +99,41 @@ export function taskIsForMeeting(item: Pick<Item, 'title' | 'context' | 'person'
   })
 }
 
+type MeetingTask = Pick<Item, 'id' | 'title' | 'context' | 'person' | 'dueDate'> & { createdAt?: string }
+
+export interface MeetingPlacement {
+  /** Reunión que aún no ha terminado → tareas que van debajo de ella. */
+  upcoming: Map<string, string[]>
+  /** Tareas cuya reunión ya pasó: se quedan como pendientes en el calendario. */
+  missed: { itemId: string; eventId: string }[]
+}
+
 /**
- * Coloca cada tarea en la primera reunión de la que habla, entre hoy y su fecha límite
- * (o la próxima semana si no tiene). Devuelve id de reunión → ids de tareas.
+ * Coloca cada tarea en la primera reunión de la que habla, desde que se apuntó la tarea
+ * (como mucho dos semanas atrás) hasta su fecha límite (o la próxima semana si no tiene).
+ * Si esa reunión ya ha terminado, la tarea queda como pendiente de esa reunión.
  */
-export function tasksByMeeting(items: Pick<Item, 'id' | 'title' | 'context' | 'person' | 'dueDate'>[], events: CalendarEvent[], now: Date): Map<string, string[]> {
+export function placeByMeeting(items: MeetingTask[], events: CalendarEvent[], now: Date): MeetingPlacement {
   const today = toDay(now)
+  const oldest = addDays(today, -14)
   const meetings = events
-    .filter((e) => !e.allDay && toDay(new Date(e.start)) >= today && toDay(new Date(e.start)) <= addDays(today, 6))
+    .filter((e) => !e.allDay && toDay(new Date(e.start)) >= oldest && toDay(new Date(e.start)) <= addDays(today, 6))
     .sort((a, b) => a.start.localeCompare(b.start))
-  const out = new Map<string, string[]>()
+  const upcoming = new Map<string, string[]>()
+  const missed: MeetingPlacement['missed'] = []
   for (const i of items) {
     const until = i.dueDate ?? addDays(today, 6)
-    const e = meetings.find((m) => toDay(new Date(m.start)) <= until && taskIsForMeeting(i, m))
-    if (e) out.set(e.id, [...(out.get(e.id) ?? []), i.id])
+    // Sin fecha de alta, cuentan las reuniones desde hoy.
+    const since = new Date(i.createdAt ?? `${today}T00:00:00`).getTime()
+    const e = meetings.find((m) => new Date(m.start).getTime() >= since && toDay(new Date(m.start)) <= until && taskIsForMeeting(i, m))
+    if (!e) continue
+    if (new Date(e.end).getTime() <= now.getTime()) missed.push({ itemId: i.id, eventId: e.id })
+    else upcoming.set(e.id, [...(upcoming.get(e.id) ?? []), i.id])
   }
-  return out
+  return { upcoming, missed }
+}
+
+/** Reunión → ids de las tareas que van debajo (solo las reuniones que no han terminado). */
+export function tasksByMeeting(items: MeetingTask[], events: CalendarEvent[], now: Date): Map<string, string[]> {
+  return placeByMeeting(items, events, now).upcoming
 }

@@ -69,6 +69,7 @@ export function openDb(file: string): void {
   if (!itemCols.some((c) => c.name === 'source_tool')) db.exec('ALTER TABLE items ADD COLUMN source_tool TEXT')
   if (!itemCols.some((c) => c.name === 'context')) db.exec('ALTER TABLE items ADD COLUMN context TEXT')
   if (!itemCols.some((c) => c.name === 'dismiss_reason')) db.exec('ALTER TABLE items ADD COLUMN dismiss_reason TEXT')
+  if (!itemCols.some((c) => c.name === 'tag')) db.exec('ALTER TABLE items ADD COLUMN tag TEXT')
   // Tareas de herramientas que no guardaron de cuál salen: se deduce del enlace.
   const noTool = db.prepare("SELECT id, source_ref FROM items WHERE source_type = 'mcp' AND source_tool IS NULL").all() as { id: string; source_ref: string | null }[]
   for (const r of noTool) {
@@ -202,13 +203,13 @@ export function findAreaByName(name: string | null | undefined): Area | null {
 type ItemRow = {
   id: string; kind: ItemKind; title: string; person: string | null; due_date: string | null; prep_days: number
   area_id: string | null; status: ItemStatus; source_type: SourceType; source_ref: string | null
-  source_snippet: string | null; source_tool: string | null; context: string | null; dismiss_reason: string | null; created_at: string; updated_at: string; done_at: string | null
+  source_snippet: string | null; source_tool: string | null; context: string | null; dismiss_reason: string | null; tag: string | null; created_at: string; updated_at: string; done_at: string | null
 }
 const toItem = (r: ItemRow): Item => ({
   id: r.id, kind: r.kind, title: r.title, person: r.person, dueDate: r.due_date, prepDays: r.prep_days,
   areaId: r.area_id, status: r.status, sourceType: r.source_type, sourceRef: r.source_ref,
   sourceSnippet: r.source_snippet, sourceTool: r.source_tool ?? null,
-  context: r.context ?? null, dismissReason: r.dismiss_reason ?? null, createdAt: r.created_at, updatedAt: r.updated_at, doneAt: r.done_at
+  context: r.context ?? null, dismissReason: r.dismiss_reason ?? null, tag: r.tag === 'producto' || r.tag === 'jc' ? r.tag : null, createdAt: r.created_at, updatedAt: r.updated_at, doneAt: r.done_at
 })
 
 export function listItems(filter: { status?: ItemStatus[]; kind?: ItemKind[] } = {}): Item[] {
@@ -235,12 +236,12 @@ export function createItem(p: NewItem): Item {
   const id = randomUUID()
   const t = now()
   db.prepare(
-    `INSERT INTO items(id, kind, title, person, due_date, prep_days, area_id, status, source_type, source_ref, source_snippet, source_tool, context, created_at, updated_at, done_at)
-     VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO items(id, kind, title, person, due_date, prep_days, area_id, status, source_type, source_ref, source_snippet, source_tool, context, tag, created_at, updated_at, done_at)
+     VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     id, p.kind, p.title.trim(), p.person ?? null, defaultDueDate(p.kind, p.dueDate, toDay(new Date())), p.prepDays ?? 0, p.areaId ?? null,
     p.status ?? 'active', p.sourceType ?? 'manual', p.sourceRef ?? null, p.sourceSnippet ?? null, p.sourceTool ?? null,
-    p.context?.trim() || null, t, t, null
+    p.context?.trim() || null, p.tag ?? null, t, t, null
   )
   return getItem(id)!
 }
@@ -253,10 +254,10 @@ export function updateItem(id: string, patch: Partial<Omit<Item, 'id' | 'created
   // El motivo de descarte solo tiene sentido mientras siga descartado.
   if (patch.status && patch.status !== 'dismissed') next.dismissReason = null
   db.prepare(
-    `UPDATE items SET kind=?, title=?, person=?, due_date=?, prep_days=?, area_id=?, status=?, source_type=?, source_ref=?, source_snippet=?, context=?, dismiss_reason=?, updated_at=?, done_at=? WHERE id=?`
+    `UPDATE items SET kind=?, title=?, person=?, due_date=?, prep_days=?, area_id=?, status=?, source_type=?, source_ref=?, source_snippet=?, context=?, dismiss_reason=?, tag=?, updated_at=?, done_at=? WHERE id=?`
   ).run(
     next.kind, next.title, next.person, next.dueDate, next.prepDays, next.areaId, next.status, next.sourceType,
-    next.sourceRef, next.sourceSnippet, next.context?.trim() || null, next.dismissReason?.trim() || null, next.updatedAt, next.doneAt, id
+    next.sourceRef, next.sourceSnippet, next.context?.trim() || null, next.dismissReason?.trim() || null, next.tag ?? null, next.updatedAt, next.doneAt, id
   )
   return getItem(id)
 }

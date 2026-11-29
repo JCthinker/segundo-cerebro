@@ -63,6 +63,7 @@ function todayView(): TodayView {
   const to = dayRange(addDays(date, 6)).to
   const proposed = db.listItems({ status: ['proposed'] })
   const events = db.listEvents(from, to)
+  const pastEvents = db.listEvents(dayRange(addDays(date, -14)).from, new Date().toISOString()).filter((e) => new Date(e.end) <= new Date())
   const brief = db.getBrief(date)
   const active = db.listItems({ status: ['active'] })
   return {
@@ -75,10 +76,10 @@ function todayView(): TodayView {
     events,
     brief,
     areas,
-    proposedCount: proposed.length,
+    proposedCount: proposed.length + pendingNews().length,
     proposed,
+    pastEvents,
     flow: mergeFlow(flowSignals(getSnapshot(), events, new Date(), measuresForFlow()), brief?.flow, hiddenFlow(), date),
-    encargos: active.filter((i) => i.kind === 'promise').length,
     weeklyAnswered: !!brief && db.getSetting('weekly.answered') === brief.generatedAt,
     meetings: meetingInfo(events),
     lessonsNew: lessonsSinceSuggest()
@@ -207,20 +208,6 @@ const api: Record<string, (...args: any[]) => unknown> = {
   'news.get': () => ({ pending: pendingNews(), running: newsRunning(), last: lastNewsAt() }),
   'news.review': () => withAi(() => reviewNews()),
   'news.decide': (id: string, d: NewsDecision) => decideNews(id, d),
-
-  // encargos: lo que te piden otras personas
-  'encargos.get': () => {
-    const date = toDay(new Date())
-    const areas = db.listAreas()
-    const active = rankItems(db.listItems({ status: ['active'] }).filter((i) => i.kind === 'promise'), date, areas)
-    const done = db
-      .listItems({ status: ['done'] })
-      .filter((i) => i.kind === 'promise')
-      .sort((a, b) => (b.doneAt ?? '').localeCompare(a.doneAt ?? ''))
-      .slice(0, 40)
-      .map((i) => scoreItem(i, date, areas))
-    return { date, areas, active, done }
-  },
 
   // elementos
   'items.list': (filter) => db.listItems(filter),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { meetingType, prepFromJira, tasksByMeeting } from '../src/shared/meetings'
+import { meetingType, placeByMeeting, prepFromJira, tasksByMeeting } from '../src/shared/meetings'
 import type { JiraInitiative, JiraSnapshot } from '../src/shared/jira'
 
 const ini = (p: Partial<JiraInitiative>): JiraInitiative => ({
@@ -72,5 +72,29 @@ describe('tasksByMeeting', () => {
   it('usa la persona de la tarea si va a una reunión pequeña con ella', () => {
     const m = tasksByMeeting([task('1', 'Preguntar por el presupuesto', null, 'Ana')], events, now2)
     expect(m.get('a')).toEqual(['1'])
+  })
+})
+
+describe('placeByMeeting', () => {
+  const now = new Date('2026-11-25T12:00:00')
+  const ev = (id: string, title: string, start: string, end: string) => ({ id, sourceId: 's', title, start, end, allDay: false, location: null, attendees: [], description: null })
+  const task = (id: string, title: string, createdAt: string) => ({ id, title, context: null, person: null, dueDate: null, createdAt })
+  const events = [ev('g1', 'Grooming', '2026-11-24T10:00:00', '2026-11-24T11:00:00'), ev('g2', 'Grooming', '2026-11-27T10:00:00', '2026-11-27T11:00:00')]
+
+  it('si la reunión ya pasó, la tarea queda pendiente de esa reunión', () => {
+    const p = placeByMeeting([task('1', 'Llevar la propuesta al grooming', '2026-11-23T09:00:00')], events, now)
+    expect(p.missed).toEqual([{ itemId: '1', eventId: 'g1' }])
+    expect(p.upcoming.size).toBe(0)
+  })
+
+  it('si se apuntó después de la reunión, va a la siguiente', () => {
+    const p = placeByMeeting([task('1', 'Llevar la propuesta al grooming', '2026-11-24T11:30:00')], events, now)
+    expect(p.upcoming.get('g2')).toEqual(['1'])
+    expect(p.missed).toEqual([])
+  })
+
+  it('una reunión que está en curso todavía cuenta', () => {
+    const p = placeByMeeting([task('1', 'Comentar en la daily el bloqueo', '2026-11-25T08:00:00')], [ev('d', 'Daily', '2026-11-25T11:45:00', '2026-11-25T12:15:00')], now)
+    expect(p.upcoming.get('d')).toEqual(['1'])
   })
 })
