@@ -164,49 +164,6 @@ h1 {
   padding: 0.1em 0.3em;
   font-size: 0.9em;
 }
-/* Imágenes y tablas pegadas en las notas */
-.tiptap img {
-  max-width: 100%;
-  height: auto;
-  border-radius: 6px;
-  border: 1px solid var(--line);
-}
-.tiptap img.ProseMirror-selectednode {
-  outline: 2px solid var(--line-strong);
-}
-.tiptap table {
-  border-collapse: collapse;
-  width: 100%;
-  table-layout: fixed;
-  overflow: hidden;
-  font-size: 0.92em;
-}
-.tiptap th,
-.tiptap td {
-  border: 1px solid var(--line-strong);
-  padding: 0.3em 0.6em;
-  vertical-align: top;
-  position: relative;
-}
-.tiptap th {
-  background: var(--hover);
-  font-weight: 600;
-  text-align: left;
-}
-.tiptap td > * + *,
-.tiptap th > * + * {
-  margin-top: 0.3em;
-}
-.tiptap .selectedCell::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: rgb(229 72 77 / 0.15);
-  pointer-events: none;
-}
-.tiptap .tableWrapper {
-  overflow-x: auto;
-}
 .tiptap p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);
   color: var(--faint);
