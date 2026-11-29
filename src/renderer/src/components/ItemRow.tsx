@@ -4,7 +4,14 @@ import { toolFromRef } from '@shared/dedupe'
 import { itemTag, TAG_LABEL } from '@shared/tags'
 import { call } from '../api'
 import { useNav } from '../nav'
+import { DismissButton } from './Dismiss'
 import { Button, Icon, Pill } from './ui'
+
+const tomorrow = () => {
+  const d = new Date()
+  d.setDate(d.getDate() + 1)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 
 const today = () => {
   const d = new Date()
@@ -121,17 +128,37 @@ export function ItemRow({
         {item.person ? <Pill tone="neutral">→ {item.person}</Pill> : null}
         {area && !compact ? <Pill tone="neutral">{area.name}</Pill> : null}
         <DuePill item={item} atRisk={scored?.atRisk} />
-        <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-          {index !== undefined ? (
-            <Button size="sm" variant="ghost" onClick={done} title="Marcar como hecho">
-              <Icon name="check" />
-            </Button>
-          ) : null}
-          <Button size="sm" variant="ghost" onClick={() => resolve(item)} title="Resolver con Claude">
-            <Icon name="sparkles" className="text-clay" /> Resolver
+        {index !== undefined ? (
+          <Button size="sm" variant="ghost" className="opacity-0 group-hover:opacity-100" onClick={done} title="Marcar como hecho">
+            <Icon name="check" />
           </Button>
-        </div>
+        ) : null}
+        <RowActions
+          onResolve={() => resolve(item)}
+          onLater={!item.dueDate || item.dueDate <= today() ? () => call('items.update', item.id, { dueDate: tomorrow() }) : undefined}
+          dismiss={<DismissButton item={item} label="No hace falta" />}
+        />
       </div>
+    </div>
+  )
+}
+
+/**
+ * Lo mismo en todas las filas de tareas, al pasar el ratón: resolver con Claude,
+ * dejarlo para mañana y quitarlo porque no hace falta (Claude aprende de esto).
+ */
+export function RowActions({ onResolve, onLater, dismiss }: { onResolve: () => void; onLater?: () => void; dismiss: React.ReactNode }) {
+  return (
+    <div className="hidden items-center gap-0.5 group-hover:flex focus-within:flex">
+      <Button size="sm" variant="ghost" onClick={onResolve} title="Resolver con Claude">
+        <Icon name="sparkles" className="text-clay" /> Resolver
+      </Button>
+      {onLater ? (
+        <Button size="sm" variant="ghost" onClick={onLater} title="Pasa a mañana">
+          Ahora no
+        </Button>
+      ) : null}
+      {dismiss}
     </div>
   )
 }

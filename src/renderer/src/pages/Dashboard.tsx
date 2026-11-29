@@ -6,7 +6,7 @@ import { placeByMeeting } from '@shared/meetings'
 import { itemTag, TAG_LABEL } from '@shared/tags'
 import { call, useAction, useData } from '../api'
 import { Inbox } from '../components/Inbox'
-import { CheckButton, ItemRow, TagLabel } from '../components/ItemRow'
+import { CheckButton, ItemRow, RowActions, TagLabel } from '../components/ItemRow'
 import { Button, Card, ErrorNote, Icon, inputCls, SectionLabel, textareaCls } from '../components/ui'
 import { useNav } from '../nav'
 
@@ -454,7 +454,10 @@ function Weekly({ text, answered }: { text: string; answered: boolean }) {
   )
 }
 
-/** Algo que hay que mover en Jira para que el flujo de producto siga: va en la lista de hoy, con etiqueta Producto. */
+/**
+ * Algo que hay que mover en Jira para que el flujo de producto siga. Se ve y se usa igual que
+ * una tarea; la diferencia es que la calcula la app mirando Jira y desaparece sola cuando Jira está al día.
+ */
 function FlowRow({ f }: { f: FlowItem }) {
   const { talk, openInitiative } = useNav()
   const hide = (how: 'later' | 'notNeeded' | 'done') => call('flow.hide', f.key, how, f.title)
@@ -470,20 +473,20 @@ function FlowRow({ f }: { f: FlowItem }) {
             </button>
           ) : null}
         </div>
-        <div className="text-[12.5px] leading-snug text-muted line-clamp-2">{f.why}</div>
-        <div className="mt-1 hidden flex-wrap gap-1.5 group-hover:flex">
-          <Button size="sm" variant="claude" onClick={() => talk(`Ayúdame con esto del flujo de producto: «${f.title}»${f.ref ? ` (${f.ref})` : ''}. ${f.why}`)}>
-            <Icon name="sparkles" /> Hacer con Claude
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => hide('later')}>
-            Ahora no
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => hide('notNeeded')} title="Claude lo apunta para no volver a proponerlo así">
-            No hace falta
-          </Button>
-        </div>
+        <div className="line-clamp-2 text-[12.5px] leading-snug text-muted">{f.why}</div>
       </div>
-      <TagLabel tag="producto" />
+      <div className="flex shrink-0 items-center gap-1.5">
+        <TagLabel tag="producto" />
+        <RowActions
+          onResolve={() => talk(`Ayúdame con esto del flujo de producto: «${f.title}»${f.ref ? ` (${f.ref})` : ''}. ${f.why}`)}
+          onLater={() => hide('later')}
+          dismiss={
+            <Button size="sm" variant="ghost" onClick={() => hide('notNeeded')} title="Claude lo apunta para no volver a proponerlo así">
+              No hace falta
+            </Button>
+          }
+        />
+      </div>
     </div>
   )
 }
