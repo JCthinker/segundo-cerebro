@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { acceptNews, rememberSeen, type NewsEntry } from '../src/shared/news'
+import { acceptNews, newsKind, newsNoteText, rememberSeen, type NewsEntry } from '../src/shared/news'
 
 const n = (p: Partial<NewsEntry>): NewsEntry => ({
   id: 'x', at: '2026-11-24T10:00:00Z', ref: 'slack:1', tool: 'Slack', from: 'Ana', summary: 'Algo', action: 'encargo', target: null, title: 'Algo', why: '', ...p
@@ -26,5 +26,17 @@ describe('explainNewsPrompt', () => {
     expect(p).toContain('Lo necesita el viernes.')
     expect(p).toContain('«¿me pasas el informe?»')
     expect(p).toContain('No escribas ni envíes nada')
+  })
+})
+
+describe('buzón: tareas y apuntes', () => {
+  it('solo lo que Claude propone como tarea tuya entra en la lista', () => {
+    expect(newsKind({ action: 'encargo' })).toBe('tarea')
+    expect(newsKind({ action: 'add' })).toBe('apunte')
+    expect(newsKind({ action: 'product' })).toBe('apunte')
+  })
+  it('dice dónde se apunta', () => {
+    expect(newsNoteText({ action: 'add', target: { kind: 'road', id: 'ROAD-20', title: 'Pagos' }, title: null, summary: 'x' })).toBe('Apuntar en ROAD-20 «Pagos»')
+    expect(newsNoteText({ action: 'add', target: { kind: 'item', id: '1', title: 'Informe' }, title: null, summary: 'x' })).toBe('Apuntar en tu tarea «Informe»')
   })
 })

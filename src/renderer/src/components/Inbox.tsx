@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import type { JiraSnapshot } from '@shared/jira'
 import { readAgo } from '@shared/jira'
-import { explainNewsPrompt, type NewsEntry, type NewsTarget } from '@shared/news'
+import { explainNewsPrompt, newsKind, newsNoteText, type NewsEntry, type NewsTarget } from '@shared/news'
+import { itemTag } from '@shared/tags'
 import { parseDay } from '@shared/dates'
 import type { Item, ScoredItem } from '@shared/types'
 import { call, useAction, useData } from '../api'
 import { useNav } from '../nav'
 import { DismissButton } from './Dismiss'
-import { SourceLine, TagPill } from './ItemRow'
+import { SourceLine, TagLabel, TagPill } from './ItemRow'
 import { Button, Card, ErrorNote, Icon, inputCls, Pill, SectionLabel } from './ui'
 
 interface NewsView {
@@ -17,8 +18,9 @@ interface NewsView {
 }
 
 /**
- * El buzón: todo lo que Claude ha detectado (en tus notas, reuniones y herramientas) y espera
- * a que lo apruebes. Nada cuenta como tarea hasta que dices que sí.
+ * El buzón: todo lo que Claude ha detectado y espera a que lo apruebes, en dos bloques:
+ * - Tareas nuevas: al aprobarlas pasan a tu lista (las saque de una nota o de un mensaje, se ven igual).
+ * - Para apuntar: información que va a Jira o a una tarea que ya tienes; no crea tareas.
  */
 export function Inbox({ proposed, items }: { proposed: Item[]; items: ScoredItem[] }) {
   const { data } = useData<NewsView>('news.get', [], ['news'])
@@ -31,10 +33,16 @@ export function Inbox({ proposed, items }: { proposed: Item[]; items: ScoredItem
     ...(jira?.snapshot?.initiatives.filter((i) => !/done/i.test(i.status)).map((i) => ({ kind: 'road' as const, id: i.key, title: i.title })) ?? []),
     ...items.map((s) => ({ kind: 'item' as const, id: s.item.id, title: s.item.title }))
   ]
-  const rows = [...proposed.map((i) => ({ key: `i:${i.id}`, el: <DetectedRow key={i.id} i={i} /> })), ...data.pending.map((n) => ({ key: `n:${n.id}`, el: <NewsRow key={n.id} n={n} targets={targets} /> }))]
-  const shown = all ? rows : rows.slice(0, 4)
+  const newsTasks = data.pending.filter((n) => newsKind(n) === 'tarea')
+  const notes = data.pending.filter((n) => newsKind(n) === 'apunte')
+  const tasks = [...proposed.map((i) => <DetectedRow key={`i:${i.id}`} i={i} />), ...newsTasks.map((n) => <NewsTaskRow key={`n:${n.id}`} n={n} />)]
+  const noteRows = notes.map((n) => <NoteRow key={n.id} n={n} targets={targets} />)
+  const total = tasks.length + noteRows.length
+  const LIMIT = 3
+  const hidden = all ? 0 : Math.max(0, tasks.length - LIMIT) + Math.max(0, noteRows.length - LIMIT)
   const confirmAll = async () => {
     for (const i of proposed) await call('items.update', i.id, { status: 'active' })
+    for (const n of newsTasks) await call('news.decide', n.id, { how: 'accept' })
   }
 
   return (
@@ -42,9 +50,9 @@ export function Inbox({ proposed, items }: { proposed: Item[]; items: ScoredItem
       <SectionLabel
         right={
           <span className="flex items-center gap-2 text-[12px] text-faint">
-            {proposed.length > 1 ? (
-              <Button size="sm" variant="ghost" onClick={() => void confirmAll()} title="Aprueba todas las tareas detectadas">
-                Aprobar las {proposed.length} tareas
+            {tasks.length > 1 ? (
+              <Button size="sm" variant="ghost" onClick={() => void confirmAll()} title="Pasa todas las tareas nuevas a tu lista">
+                Aprobar las {tasks.length} tareas
               </Button>
             ) : null}
             {data.last ? `Leído ${readAgo(data.last, new Date())}` : null}
@@ -54,15 +62,24 @@ export function Inbox({ proposed, items }: { proposed: Item[]; items: ScoredItem
           </span>
         }
       >
-        Buzón{rows.length ? ` (${rows.length})` : ''}
+        Buzón{total ? ` (${total})` : ''}
       </SectionLabel>
       <ErrorNote>{review.error}</ErrorNote>
-      {rows.length ? (
+      {total ? (
         <Card className="px-4">
-          {shown.map((r) => r.el)}
-          {rows.length > 4 ? (
-            <button className="w-full py-2.5 text-[12.5px] text-muted hover:text-ink" onClick={() => setAll(!all)}>
-              {all ? 'Ver menos' : `Ver ${rows.length - 4} más`}
+          {tasks.length ? (
+            <InboxGroup icon="check" title="Tareas nuevas" hint="Al aprobarlas pasan a tu lista">
+              {all ? tasks : tasks.slice(0, LIMIT)}
+            </InboxGroup>
+          ) : null}
+          {noteRows.length ? (
+            <InboxGroup icon="notes" title="Para apuntar" hint="Información para Jira o para una tarea que ya tienes. No crea tareas">
+              {all ? noteRows : noteRows.slice(0, LIMIT)}
+            </InboxGroup>
+          ) : null}
+          {hidden || all ? (
+            <button className="w-full border-t border-line py-2.5 text-[12.5px] text-muted hover:text-ink" onClick={() => setAll(!all)}>
+              {all ? 'Ver menos' : `Ver ${hidden} más`}
             </button>
           ) : null}
         </Card>
@@ -75,26 +92,69 @@ export function Inbox({ proposed, items }: { proposed: Item[]; items: ScoredItem
   )
 }
 
-/** Una tarea que Claude ha sacado de tus notas o reuniones: la apruebas y pasa a tu lista. */
-function DetectedRow({ i }: { i: Item }) {
-  const { editItem } = useNav()
+function InboxGroup({ icon, title, hint, children }: { icon: 'check' | 'notes'; title: string; hint: string; children: React.ReactNode }) {
+  return (
+    <div className="border-b border-line pt-3 last:border-0">
+      <div className="flex items-center gap-1.5 text-[12px] text-faint">
+        <Icon name={icon} className="h-3.5 w-3.5" />
+        <span className="font-medium text-muted">{title}</span>
+        <span>· {hint}</span>
+      </div>
+      <div>{children}</div>
+    </div>
+  )
+}
+
+const dayLabel = (d: string) => parseDay(d).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' })
+
+/** La forma de toda tarea nueva del buzón: título, de qué va, etiqueta y fecha, de dónde viene; descartar o aprobar. */
+function TaskShell({
+  title,
+  person,
+  onOpen,
+  context,
+  pills,
+  source,
+  dismiss,
+  onApprove,
+  busy,
+  extra
+}: {
+  title: string
+  person?: string | null
+  onOpen?: () => void
+  context?: string | null
+  pills: React.ReactNode
+  source: React.ReactNode
+  dismiss: React.ReactNode
+  onApprove: () => void
+  busy?: boolean
+  extra?: React.ReactNode
+}) {
+  const head = (
+    <>
+      {title}
+      {person ? <span className="font-normal text-clay"> → {person}</span> : null}
+    </>
+  )
   return (
     <div className="flex items-start gap-3 border-b border-line py-3 last:border-0">
       <div className="min-w-0 flex-1">
-        <button className="text-left text-[13.5px] font-medium hover:underline" onClick={() => editItem(i)}>
-          {i.title}
-          {i.person ? <span className="font-normal text-clay"> → {i.person}</span> : null}
-        </button>
-        {i.context ? <p className="mt-0.5 text-[13px] leading-snug text-muted">{i.context}</p> : null}
-        <div className="mt-1 flex flex-wrap items-center gap-1.5">
-          <TagPill item={i} />
-          {i.dueDate ? <Pill>Vence {parseDay(i.dueDate).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' })}</Pill> : null}
-        </div>
-        <SourceLine item={i} />
+        {onOpen ? (
+          <button className="text-left text-[13.5px] font-medium hover:underline" onClick={onOpen}>
+            {head}
+          </button>
+        ) : (
+          <div className="text-[13.5px] font-medium">{head}</div>
+        )}
+        {context ? <p className="mt-0.5 text-[13px] leading-snug text-muted">{context}</p> : null}
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">{pills}</div>
+        {source}
+        {extra}
       </div>
       <div className="flex shrink-0 gap-1">
-        <DismissButton item={i} />
-        <Button size="sm" variant="primary" onClick={() => call('items.update', i.id, { status: 'active' })}>
+        {dismiss}
+        <Button size="sm" variant="primary" busy={busy} onClick={onApprove}>
           <Icon name="check" /> Aprobar
         </Button>
       </div>
@@ -102,107 +162,155 @@ function DetectedRow({ i }: { i: Item }) {
   )
 }
 
-function NewsRow({ n, targets }: { n: NewsEntry; targets: NewsTarget[] }) {
-  const { talk } = useNav()
-  const [mode, setMode] = useState<null | 'other' | 'dismiss'>(null)
+/** Una tarea que Claude ha sacado de tus notas o reuniones. */
+function DetectedRow({ i }: { i: Item }) {
+  const { editItem } = useNav()
+  return (
+    <TaskShell
+      title={i.title}
+      person={i.person}
+      onOpen={() => editItem(i)}
+      context={i.context}
+      pills={
+        <>
+          <TagPill item={i} />
+          {i.dueDate ? <Pill>Vence {dayLabel(i.dueDate)}</Pill> : null}
+        </>
+      }
+      source={<SourceLine item={i} />}
+      dismiss={<DismissButton item={i} />}
+      onApprove={() => call('items.update', i.id, { status: 'active' })}
+    />
+  )
+}
+
+/** Una tarea que Claude ha sacado de un mensaje (Slack, correo…): se ve y se usa igual que las demás. */
+function NewsTaskRow({ n }: { n: NewsEntry }) {
   const [open, setOpen] = useState(false)
-  const [pick, setPick] = useState('')
-  const [reason, setReason] = useState('')
-  const decide = useAction(async (d: unknown) => {
+  const decide = useNewsDecide(n)
+  const title = n.title ?? n.summary
+  const tag = itemTag({ title, context: [n.summary, n.context].filter(Boolean).join(' '), sourceRef: n.ref, sourceTool: n.tool })
+  return (
+    <>
+      <TaskShell
+        title={title}
+        person={n.from}
+        context={n.summary}
+        pills={<TagLabel tag={tag} />}
+        source={<NewsSource n={n} open={open} onToggle={() => setOpen(!open)} />}
+        extra={
+          <>
+            {open ? <NewsDetail n={n} /> : null}
+            <ErrorNote>{decide.error}</ErrorNote>
+          </>
+        }
+        dismiss={<DismissButton onDismiss={(reason) => void decide.run({ how: 'dismiss', reason })} />}
+        busy={decide.busy}
+        onApprove={() => void decide.run({ how: 'accept' })}
+      />
+    </>
+  )
+}
+
+function useNewsDecide(n: NewsEntry) {
+  const { talk } = useNav()
+  return useAction(async (d: unknown) => {
     const r = await call<{ talk: string | null }>('news.decide', n.id, d)
     if (r.talk) talk(r.talk)
   })
+}
 
-  const proposal =
-    n.action === 'add' && n.target
-      ? { text: `Añadir a ${n.target.kind === 'road' ? `${n.target.id} ` : ''}«${n.target.title}»`, button: 'Añadir' }
-      : n.action === 'product'
-        ? { text: `Para producto: «${n.title}»`, button: 'Llevar a producto' }
-        : { text: `Nueva tarea (JC): «${n.title}»`, button: 'Crear tarea' }
-
+/** De dónde viene el mensaje, con «Ver el mensaje» para leerlo sin salir. */
+function NewsSource({ n, open, onToggle }: { n: NewsEntry; open: boolean; onToggle: () => void }) {
   return (
-    <div className="border-b border-line py-3 last:border-0">
-      <button className="flex w-full items-start gap-1.5 text-left" onClick={() => setOpen(!open)} title={open ? 'Cerrar' : 'Ver el contexto'}>
-        <Icon name="chevron" className={`mt-0.5 h-3.5 w-3.5 shrink-0 text-faint transition-transform ${open ? 'rotate-90' : ''}`} />
-        <span className="text-[13.5px] hover:underline">{n.summary}</span>
+    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[12px] text-faint">
+      <span>{[n.tool, n.quote ? `«${n.quote}»` : null].filter(Boolean).join(' · ')}</span>
+      <button className="hover:text-ink hover:underline" onClick={onToggle}>
+        {open ? 'Ocultar el mensaje' : 'Ver el mensaje'}
       </button>
-      <div className="mt-0.5 pl-5 text-[12px] text-faint">
-        {[n.from, n.tool].filter(Boolean).join(' · ')}
-        {n.ref.startsWith('http') ? (
-          <button className="ml-2 hover:text-ink hover:underline" onClick={() => call('shell.open', n.ref)}>
-            Ver el original ↗
-          </button>
-        ) : null}
-      </div>
-      {open ? (
-        <div className="mt-2 ml-5 space-y-2 rounded-lg bg-panel px-3 py-2.5 text-[13px] leading-relaxed">
-          {n.context ? <p className="whitespace-pre-wrap">{n.context}</p> : null}
-          {n.quote ? <blockquote className="border-l-2 border-line-strong pl-2.5 whitespace-pre-wrap text-muted italic">«{n.quote}»</blockquote> : null}
-          {n.why ? (
-            <p>
-              <span className="font-medium">Por qué Claude propone esto:</span> <span className="text-muted">{n.why}</span>
-            </p>
-          ) : null}
-          {!n.context && !n.quote ? <p className="text-faint">Esta novedad se leyó antes de que Claude guardara más contexto. Pregúntale y te lo explica.</p> : null}
-          <Button size="sm" variant="ghost" onClick={() => talk(explainNewsPrompt(n))}>
-            <Icon name="chat" /> Pregúntale a Claude
-          </Button>
-        </div>
+      {n.ref.startsWith('http') ? (
+        <button className="hover:text-ink hover:underline" onClick={() => call('shell.open', n.ref)}>
+          Ver el original ↗
+        </button>
       ) : null}
-      <div className="mt-1.5 flex items-start gap-1.5 text-[12.5px]">
-        <Icon name="sparkles" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-clay" />
-        <span>
-          <span className="font-medium">{proposal.text}</span>
-          {n.why && !open ? <span className="text-muted"> · {n.why}</span> : null}
-        </span>
-      </div>
-      {mode === 'other' ? (
-        <div className="mt-2 flex gap-2">
-          <select className={inputCls} value={pick} onChange={(e) => setPick(e.target.value)}>
-            <option value="">¿A qué lo añado?</option>
-            {targets.map((t) => (
-              <option key={`${t.kind}:${t.id}`} value={`${t.kind}:${t.id}`}>
-                {t.kind === 'road' ? `${t.id} · ` : ''}
-                {t.title}
-              </option>
-            ))}
-          </select>
-          <Button size="sm" variant="primary" disabled={!pick} busy={decide.busy} onClick={() => decide.run({ how: 'retarget', target: targets.find((t) => `${t.kind}:${t.id}` === pick) })}>
-            Añadir
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => setMode(null)}>
-            Cancelar
-          </Button>
-        </div>
-      ) : mode === 'dismiss' ? (
-        <div className="mt-2 flex gap-2">
-          <input autoFocus className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="¿Por qué? (opcional, Claude aprende de esto)" onKeyDown={(e) => e.key === 'Enter' && decide.run({ how: 'dismiss', reason })} />
-          <Button size="sm" variant="primary" busy={decide.busy} onClick={() => decide.run({ how: 'dismiss', reason })}>
-            Descartar
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => setMode(null)}>
-            Cancelar
-          </Button>
-        </div>
-      ) : (
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          <Button size="sm" variant="primary" busy={decide.busy} onClick={() => decide.run({ how: 'accept' })}>
-            <Icon name="check" /> {proposal.button}
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => setMode('other')}>
-            A otra
-          </Button>
-          {n.action !== 'encargo' ? (
+    </div>
+  )
+}
+
+function NewsDetail({ n }: { n: NewsEntry }) {
+  const { talk } = useNav()
+  return (
+    <div className="mt-2 space-y-2 rounded-lg bg-panel px-3 py-2.5 text-[13px] leading-relaxed">
+      {n.context ? <p className="whitespace-pre-wrap">{n.context}</p> : null}
+      {n.quote ? <blockquote className="border-l-2 border-line-strong pl-2.5 whitespace-pre-wrap text-muted italic">«{n.quote}»</blockquote> : null}
+      {n.why ? (
+        <p>
+          <span className="font-medium">Por qué Claude propone esto:</span> <span className="text-muted">{n.why}</span>
+        </p>
+      ) : null}
+      {!n.context && !n.quote ? <p className="text-faint">Este mensaje se leyó antes de que Claude guardara más contexto. Pregúntale y te lo explica.</p> : null}
+      <Button size="sm" variant="ghost" onClick={() => talk(explainNewsPrompt(n))}>
+        <Icon name="chat" /> Pregúntale a Claude
+      </Button>
+    </div>
+  )
+}
+
+/**
+ * Información que Claude propone apuntar en Jira o en una tarea tuya. No crea tareas:
+ * por eso se ve distinta (sin etiqueta ni fecha) y deja elegir otro sitio o convertirla en tarea.
+ */
+function NoteRow({ n, targets }: { n: NewsEntry; targets: NewsTarget[] }) {
+  const [open, setOpen] = useState(false)
+  const [other, setOther] = useState(false)
+  const [pick, setPick] = useState('')
+  const decide = useNewsDecide(n)
+  return (
+    <div className="flex items-start gap-3 border-b border-line py-3 last:border-0">
+      <div className="min-w-0 flex-1">
+        <div className="text-[13.5px] font-medium">{newsNoteText(n)}</div>
+        <p className="mt-0.5 text-[13px] leading-snug text-muted">
+          {n.from ? `${n.from}: ` : ''}
+          {n.summary}
+        </p>
+        <NewsSource n={n} open={open} onToggle={() => setOpen(!open)} />
+        {open ? <NewsDetail n={n} /> : null}
+        {other ? (
+          <div className="mt-2 flex gap-2">
+            <select className={inputCls} value={pick} onChange={(e) => setPick(e.target.value)}>
+              <option value="">¿Dónde lo apunto?</option>
+              {targets.map((t) => (
+                <option key={`${t.kind}:${t.id}`} value={`${t.kind}:${t.id}`}>
+                  {t.kind === 'road' ? `${t.id} · ` : ''}
+                  {t.title}
+                </option>
+              ))}
+            </select>
+            <Button size="sm" variant="primary" disabled={!pick} busy={decide.busy} onClick={() => decide.run({ how: 'retarget', target: targets.find((t) => `${t.kind}:${t.id}` === pick) })}>
+              Apuntar
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setOther(false)}>
+              Cancelar
+            </Button>
+          </div>
+        ) : (
+          <div className="-ml-2 mt-1 flex flex-wrap gap-0.5">
+            <Button size="sm" variant="ghost" onClick={() => setOther(true)}>
+              En otro sitio
+            </Button>
             <Button size="sm" variant="ghost" onClick={() => decide.run({ how: 'asEncargo' })}>
               Es una tarea mía
             </Button>
-          ) : null}
-          <Button size="sm" variant="ghost" onClick={() => setMode('dismiss')}>
-            Descartar
-          </Button>
-        </div>
-      )}
-      <ErrorNote>{decide.error}</ErrorNote>
+          </div>
+        )}
+        <ErrorNote>{decide.error}</ErrorNote>
+      </div>
+      <div className="flex shrink-0 gap-1">
+        <DismissButton onDismiss={(reason) => void decide.run({ how: 'dismiss', reason })} />
+        <Button size="sm" variant="primary" busy={decide.busy} onClick={() => void decide.run({ how: 'accept' })}>
+          <Icon name="check" /> Aprobar
+        </Button>
+      </div>
     </div>
   )
 }
