@@ -122,6 +122,11 @@ export function ItemRow({
         {item.context ? <div className={`text-[12.5px] leading-snug text-muted ${compact ? 'line-clamp-2' : ''}`}>{item.context}</div> : null}
         {reasons ? <div className="text-[12.5px] text-muted">{reasons}</div> : null}
         {!compact ? <SourceLine item={item} /> : null}
+        <RowActions
+          onResolve={() => resolve(item)}
+          onLater={!item.dueDate || item.dueDate <= today() ? () => call('items.update', item.id, { dueDate: tomorrow() }) : undefined}
+          dismiss={<DismissButton item={item} label="No hace falta" align="left" />}
+        />
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
         <TagPill item={item} />
@@ -133,11 +138,6 @@ export function ItemRow({
             <Icon name="check" />
           </Button>
         ) : null}
-        <RowActions
-          onResolve={() => resolve(item)}
-          onLater={!item.dueDate || item.dueDate <= today() ? () => call('items.update', item.id, { dueDate: tomorrow() }) : undefined}
-          dismiss={<DismissButton item={item} label="No hace falta" />}
-        />
       </div>
     </div>
   )
@@ -149,7 +149,7 @@ export function ItemRow({
  */
 export function RowActions({ onResolve, onLater, dismiss }: { onResolve: () => void; onLater?: () => void; dismiss: React.ReactNode }) {
   return (
-    <div className="hidden items-center gap-0.5 group-hover:flex focus-within:flex">
+    <div className="-ml-2 mt-1 hidden flex-wrap items-center gap-0.5 group-hover:flex focus-within:flex">
       <Button size="sm" variant="ghost" onClick={onResolve} title="Resolver con Claude">
         <Icon name="sparkles" className="text-clay" /> Resolver
       </Button>

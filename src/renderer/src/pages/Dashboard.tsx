@@ -474,9 +474,6 @@ function FlowRow({ f }: { f: FlowItem }) {
           ) : null}
         </div>
         <div className="line-clamp-2 text-[12.5px] leading-snug text-muted">{f.why}</div>
-      </div>
-      <div className="flex shrink-0 items-center gap-1.5">
-        <TagLabel tag="producto" />
         <RowActions
           onResolve={() => talk(`Ayúdame con esto del flujo de producto: «${f.title}»${f.ref ? ` (${f.ref})` : ''}. ${f.why}`)}
           onLater={() => hide('later')}
@@ -486,6 +483,9 @@ function FlowRow({ f }: { f: FlowItem }) {
             </Button>
           }
         />
+      </div>
+      <div className="flex shrink-0 items-center gap-1.5">
+        <TagLabel tag="producto" />
       </div>
     </div>
   )
