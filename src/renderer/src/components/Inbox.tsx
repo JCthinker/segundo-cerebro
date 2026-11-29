@@ -83,20 +83,28 @@ export function Inbox({ proposed, items }: { proposed: Item[]; items: ScoredItem
   )
 }
 
-/** Rótulo arriba de cada tarjeta para saber de un vistazo de qué va. */
-function KindLabel({ kind }: { kind: 'tarea' | 'contexto' | 'iniciativa' }) {
-  const k = {
-    tarea: { icon: 'check' as const, text: 'Tarea nueva · al aprobarla pasa a tu lista', cls: 'text-clay' },
-    contexto: { icon: 'notes' as const, text: 'Contexto para un ticket · no crea tareas', cls: 'text-accent' },
-    iniciativa: { icon: 'flag' as const, text: 'Posible iniciativa nueva en ROAD · no crea tareas', cls: 'text-accent' }
-  }[kind]
+type Kind = 'tarea' | 'contexto' | 'iniciativa'
+
+/** Etiqueta corta arriba de cada tarjeta: de un vistazo, qué es. */
+const KIND: Record<Kind, { text: string; icon: 'check' | 'notes' | 'flag'; pill: string; bar: string }> = {
+  tarea: { text: 'Tarea', icon: 'check', pill: 'bg-clay text-clay-ink', bar: 'border-clay' },
+  contexto: { text: 'Contexto', icon: 'notes', pill: 'bg-accent text-white', bar: 'border-accent' },
+  iniciativa: { text: 'Iniciativa', icon: 'flag', pill: 'bg-accent text-white', bar: 'border-accent' }
+}
+
+function KindLabel({ kind }: { kind: Kind }) {
+  const k = KIND[kind]
   return (
-    <div className={`mb-1 flex items-center gap-1 text-[11.5px] font-medium ${k.cls}`}>
+    <span className={`mb-1.5 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${k.pill}`}>
       <Icon name={k.icon} className="h-3 w-3" />
       {k.text}
-    </div>
+    </span>
   )
 }
+
+/** Cada tarjeta lleva una barra de color a la izquierda: roja para tareas, azul para contexto. */
+const cardCls = 'flex items-start gap-3 border-b border-line py-3 last:border-0'
+const innerCls = (kind: Kind) => `min-w-0 flex-1 border-l-2 pl-3 ${KIND[kind].bar}`
 
 const dayLabel = (d: string) => parseDay(d).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' })
 
@@ -131,8 +139,8 @@ function TaskShell({
     </>
   )
   return (
-    <div className="flex items-start gap-3 border-b border-line py-3 last:border-0">
-      <div className="min-w-0 flex-1">
+    <div className={cardCls}>
+      <div className={innerCls('tarea')}>
         <KindLabel kind="tarea" />
         {onOpen ? (
           <button className="text-left text-[13.5px] font-medium hover:underline" onClick={onOpen}>
@@ -268,8 +276,8 @@ function NoteRow({ n, targets }: { n: NewsEntry; targets: NewsTarget[] }) {
     return decide.run({ how: 'retarget', target: options.find((t) => key(t) === pick) })
   }
   return (
-    <div className="flex items-start gap-3 border-b border-line py-3 last:border-0">
-      <div className="min-w-0 flex-1">
+    <div className={cardCls}>
+      <div className={innerCls(isIdea ? 'iniciativa' : 'contexto')}>
         <KindLabel kind={isIdea ? 'iniciativa' : 'contexto'} />
         <div className="text-[13.5px] font-medium">
           {n.summary}
