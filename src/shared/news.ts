@@ -76,9 +76,3 @@ export function newsKind(n: Pick<NewsEntry, 'action'>): 'tarea' | 'apunte' {
   return n.action === 'encargo' ? 'tarea' : 'apunte'
 }
 
-/** Lo que pasará si apruebas un apunte, dicho en llano. */
-export function newsNoteText(n: Pick<NewsEntry, 'action' | 'target' | 'title' | 'summary'>): string {
-  if (n.action === 'add' && n.target) return n.target.kind === 'road' ? `Apuntar en ${n.target.id} «${n.target.title}»` : `Apuntar en tu tarea «${n.target.title}»`
-  if (n.action === 'product') return `Proponer en ROAD como iniciativa nueva: «${n.title ?? n.summary}»`
-  return `Apuntar: «${n.summary}»`
-}

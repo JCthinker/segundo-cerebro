@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { JiraSnapshot } from '@shared/jira'
 import { readAgo } from '@shared/jira'
-import { explainNewsPrompt, newsKind, newsNoteText, type NewsEntry, type NewsTarget } from '@shared/news'
+import { explainNewsPrompt, newsKind, type NewsEntry, type NewsTarget } from '@shared/news'
 import { itemTag } from '@shared/tags'
 import { parseDay } from '@shared/dates'
 import type { Item, ScoredItem } from '@shared/types'
@@ -38,8 +38,8 @@ export function Inbox({ proposed, items }: { proposed: Item[]; items: ScoredItem
   const tasks = [...proposed.map((i) => <DetectedRow key={`i:${i.id}`} i={i} />), ...newsTasks.map((n) => <NewsTaskRow key={`n:${n.id}`} n={n} />)]
   const noteRows = notes.map((n) => <NoteRow key={n.id} n={n} targets={targets} />)
   const total = tasks.length + noteRows.length
-  const LIMIT = 3
-  const hidden = all ? 0 : Math.max(0, tasks.length - LIMIT) + Math.max(0, noteRows.length - LIMIT)
+  const rows = [...tasks, ...noteRows]
+  const LIMIT = 4
   const confirmAll = async () => {
     for (const i of proposed) await call('items.update', i.id, { status: 'active' })
     for (const n of newsTasks) await call('news.decide', n.id, { how: 'accept' })
@@ -67,19 +67,10 @@ export function Inbox({ proposed, items }: { proposed: Item[]; items: ScoredItem
       <ErrorNote>{review.error}</ErrorNote>
       {total ? (
         <Card className="px-4">
-          {tasks.length ? (
-            <InboxGroup icon="check" title="Tareas nuevas" hint="Al aprobarlas pasan a tu lista">
-              {all ? tasks : tasks.slice(0, LIMIT)}
-            </InboxGroup>
-          ) : null}
-          {noteRows.length ? (
-            <InboxGroup icon="notes" title="Para apuntar" hint="Información para Jira o para una tarea que ya tienes. No crea tareas">
-              {all ? noteRows : noteRows.slice(0, LIMIT)}
-            </InboxGroup>
-          ) : null}
-          {hidden || all ? (
+          {all ? rows : rows.slice(0, LIMIT)}
+          {rows.length > LIMIT ? (
             <button className="w-full border-t border-line py-2.5 text-[12.5px] text-muted hover:text-ink" onClick={() => setAll(!all)}>
-              {all ? 'Ver menos' : `Ver ${hidden} más`}
+              {all ? 'Ver menos' : `Ver ${rows.length - LIMIT} más`}
             </button>
           ) : null}
         </Card>
@@ -92,15 +83,17 @@ export function Inbox({ proposed, items }: { proposed: Item[]; items: ScoredItem
   )
 }
 
-function InboxGroup({ icon, title, hint, children }: { icon: 'check' | 'notes'; title: string; hint: string; children: React.ReactNode }) {
+/** Rótulo arriba de cada tarjeta para saber de un vistazo de qué va. */
+function KindLabel({ kind }: { kind: 'tarea' | 'contexto' | 'iniciativa' }) {
+  const k = {
+    tarea: { icon: 'check' as const, text: 'Tarea nueva · al aprobarla pasa a tu lista', cls: 'text-clay' },
+    contexto: { icon: 'notes' as const, text: 'Contexto para un ticket · no crea tareas', cls: 'text-accent' },
+    iniciativa: { icon: 'flag' as const, text: 'Posible iniciativa nueva en ROAD · no crea tareas', cls: 'text-accent' }
+  }[kind]
   return (
-    <div className="border-b border-line pt-3 last:border-0">
-      <div className="flex items-center gap-1.5 text-[12px] text-faint">
-        <Icon name={icon} className="h-3.5 w-3.5" />
-        <span className="font-medium text-muted">{title}</span>
-        <span>· {hint}</span>
-      </div>
-      <div>{children}</div>
+    <div className={`mb-1 flex items-center gap-1 text-[11.5px] font-medium ${k.cls}`}>
+      <Icon name={k.icon} className="h-3 w-3" />
+      {k.text}
     </div>
   )
 }
@@ -140,6 +133,7 @@ function TaskShell({
   return (
     <div className="flex items-start gap-3 border-b border-line py-3 last:border-0">
       <div className="min-w-0 flex-1">
+        <KindLabel kind="tarea" />
         {onOpen ? (
           <button className="text-left text-[13.5px] font-medium hover:underline" onClick={onOpen}>
             {head}
@@ -257,59 +251,56 @@ function NewsDetail({ n }: { n: NewsEntry }) {
 }
 
 /**
- * Información que Claude propone apuntar en Jira o en una tarea tuya. No crea tareas:
- * por eso se ve distinta (sin etiqueta ni fecha) y deja elegir otro sitio o convertirla en tarea.
+ * Contexto que Claude propone añadir a un ticket de Jira (o a una tarea tuya). No crea tareas.
+ * El desplegable viene con el ticket que propone Claude y se puede cambiar antes de añadir.
  */
 function NoteRow({ n, targets }: { n: NewsEntry; targets: NewsTarget[] }) {
   const [open, setOpen] = useState(false)
-  const [other, setOther] = useState(false)
-  const [pick, setPick] = useState('')
   const decide = useNewsDecide(n)
+  const key = (t: NewsTarget) => `${t.kind}:${t.id}`
+  const isIdea = n.action === 'product'
+  const proposed = n.action === 'add' && n.target ? n.target : null
+  const options = proposed && !targets.some((t) => key(t) === key(proposed)) ? [proposed, ...targets] : targets
+  const initial = isIdea ? 'new' : proposed ? key(proposed) : ''
+  const [pick, setPick] = useState(initial)
+  const add = () => {
+    if (pick === initial) return decide.run({ how: 'accept' })
+    return decide.run({ how: 'retarget', target: options.find((t) => key(t) === pick) })
+  }
   return (
     <div className="flex items-start gap-3 border-b border-line py-3 last:border-0">
       <div className="min-w-0 flex-1">
-        <div className="text-[13.5px] font-medium">{newsNoteText(n)}</div>
-        <p className="mt-0.5 text-[13px] leading-snug text-muted">
-          {n.from ? `${n.from}: ` : ''}
+        <KindLabel kind={isIdea ? 'iniciativa' : 'contexto'} />
+        <div className="text-[13.5px] font-medium">
           {n.summary}
-        </p>
+          {n.from ? <span className="font-normal text-muted"> · {n.from}</span> : null}
+        </div>
+        {n.why ? <p className="mt-0.5 text-[13px] leading-snug text-muted">{n.why}</p> : null}
         <NewsSource n={n} open={open} onToggle={() => setOpen(!open)} />
         {open ? <NewsDetail n={n} /> : null}
-        {other ? (
-          <div className="mt-2 flex gap-2">
-            <select className={inputCls} value={pick} onChange={(e) => setPick(e.target.value)}>
-              <option value="">¿Dónde lo apunto?</option>
-              {targets.map((t) => (
-                <option key={`${t.kind}:${t.id}`} value={`${t.kind}:${t.id}`}>
-                  {t.kind === 'road' ? `${t.id} · ` : ''}
-                  {t.title}
-                </option>
-              ))}
-            </select>
-            <Button size="sm" variant="primary" disabled={!pick} busy={decide.busy} onClick={() => decide.run({ how: 'retarget', target: targets.find((t) => `${t.kind}:${t.id}` === pick) })}>
-              Apuntar
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setOther(false)}>
-              Cancelar
-            </Button>
-          </div>
-        ) : (
-          <div className="-ml-2 mt-1 flex flex-wrap gap-0.5">
-            <Button size="sm" variant="ghost" onClick={() => setOther(true)}>
-              En otro sitio
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => decide.run({ how: 'asEncargo' })}>
-              Es una tarea mía
-            </Button>
-          </div>
-        )}
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <span className="text-[12.5px] text-muted">Añadir en</span>
+          <select className={`${inputCls} !w-auto max-w-[22rem]`} value={pick} onChange={(e) => setPick(e.target.value)}>
+            {isIdea ? <option value="new">Una iniciativa nueva: «{n.title ?? n.summary}»</option> : null}
+            {!initial ? <option value="">Elige dónde…</option> : null}
+            {options.map((t) => (
+              <option key={key(t)} value={key(t)}>
+                {t.kind === 'road' ? `${t.id} · ${t.title}` : `Tu tarea · ${t.title}`}
+                {proposed && key(t) === key(proposed) ? ' (propuesto)' : ''}
+              </option>
+            ))}
+          </select>
+          <Button size="sm" variant="primary" disabled={!pick} busy={decide.busy} onClick={() => void add()}>
+            <Icon name="check" /> Añadir
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => decide.run({ how: 'asEncargo' })}>
+            Es una tarea mía
+          </Button>
+        </div>
         <ErrorNote>{decide.error}</ErrorNote>
       </div>
       <div className="flex shrink-0 gap-1">
         <DismissButton onDismiss={(reason) => void decide.run({ how: 'dismiss', reason })} />
-        <Button size="sm" variant="primary" busy={decide.busy} onClick={() => void decide.run({ how: 'accept' })}>
-          <Icon name="check" /> Aprobar
-        </Button>
       </div>
     </div>
   )
