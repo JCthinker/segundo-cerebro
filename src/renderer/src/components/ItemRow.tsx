@@ -1,8 +1,9 @@
 import type { Area, Item, ItemTag, ScoredItem } from '@shared/types'
 import { formatRelative } from '@shared/dates'
 import { toolFromRef } from '@shared/dedupe'
-import { itemTag, TAG_LABEL } from '@shared/tags'
-import { call } from '../api'
+import { isNewFromClaude, itemTag, TAG_LABEL } from '@shared/tags'
+import type { JiraSnapshot } from '@shared/jira'
+import { call, useData } from '../api'
 import { useNav } from '../nav'
 import { DismissButton } from './Dismiss'
 import { Button, Icon, Pill } from './ui'
@@ -122,13 +123,15 @@ export function ItemRow({
         {item.context ? <div className={`text-[12.5px] leading-snug text-muted ${compact ? 'line-clamp-2' : ''}`}>{item.context}</div> : null}
         {reasons ? <div className="text-[12.5px] text-muted">{reasons}</div> : null}
         {!compact ? <SourceLine item={item} /> : null}
+        {item.targetKey ? <TargetPicker item={item} /> : null}
         <RowActions
-          onResolve={() => resolve(item)}
+          onResolve={() => resolve(item, item.targetKey ? contextGoal(item) : undefined)}
           onLater={!item.dueDate || item.dueDate <= today() ? () => call('items.update', item.id, { dueDate: tomorrow() }) : undefined}
           dismiss={<DismissButton item={item} label="No hace falta" align="left" />}
         />
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
+        {isNewFromClaude(item, new Date()) ? <Pill tone="success">Nueva</Pill> : null}
         <TagPill item={item} />
         {item.person ? <Pill tone="neutral">→ {item.person}</Pill> : null}
         {area && !compact ? <Pill tone="neutral">{area.name}</Pill> : null}
@@ -139,6 +142,34 @@ export function ItemRow({
           </Button>
         ) : null}
       </div>
+    </div>
+  )
+}
+
+/** Para «Añadir contexto»: lo que Claude hace al resolver (y pide OK antes de escribir en Jira). */
+const contextGoal = (item: Item) =>
+  `Añade este contexto como comentario en ${item.targetKey}: ${item.context ?? item.title}.${item.sourceRef ? ` Origen: ${item.sourceRef}.` : ''} Enséñame el comentario y pídeme OK antes de escribirlo.`
+
+/** El ticket donde va el contexto: viene el que propone Claude y se puede cambiar. */
+function TargetPicker({ item }: { item: Item }) {
+  const { data } = useData<{ snapshot: JiraSnapshot | null }>('jira.get', [], ['jira'])
+  const open = data?.snapshot?.initiatives.filter((i) => !/done/i.test(i.status)) ?? []
+  const options = open.some((i) => i.key === item.targetKey) ? open : [{ key: item.targetKey!, title: '' }, ...open]
+  return (
+    <div className="mt-1 flex items-center gap-1.5 text-[12.5px] text-muted">
+      Añadir en
+      <select
+        className="max-w-[20rem] rounded-md border border-line-strong bg-raised px-1.5 py-0.5 text-[12.5px] text-ink outline-none focus:border-accent"
+        value={item.targetKey ?? ''}
+        onChange={(e) => void call('items.retarget', item.id, e.target.value)}
+      >
+        {options.map((i) => (
+          <option key={i.key} value={i.key}>
+            {i.key}
+            {i.title ? ` · ${i.title}` : ''}
+          </option>
+        ))}
+      </select>
     </div>
   )
 }

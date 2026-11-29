@@ -23,7 +23,7 @@ import { shortcutLabel } from './shortcut'
 import { checkForUpdate, installNow, updateStatus } from './updater'
 import { flowSignals, mergeFlow } from '@shared/flow'
 import { MEETING_LABEL, meetingType, prepFromJira } from '@shared/meetings'
-import { decideNews, lastNewsAt, newsRunning, pendingNews, reviewNews, type NewsDecision } from './novedades'
+import { lastNewsAt, newsRunning, retargetItem, reviewNews } from './novedades'
 import { currentMeasures, planMeasurements, recordMeasure, setMeasureDate } from './measure'
 import { addRoadNotes, listRoadNotes, markRoadNote } from './roadlog'
 import { nextStepFor, stagePath } from '@shared/initiative'
@@ -61,7 +61,6 @@ function todayView(): TodayView {
   // Agenda de los próximos 7 días, para el dashboard.
   const from = dayRange(date).from
   const to = dayRange(addDays(date, 6)).to
-  const proposed = db.listItems({ status: ['proposed'] })
   const events = db.listEvents(from, to)
   const pastEvents = db.listEvents(dayRange(addDays(date, -14)).from, new Date().toISOString()).filter((e) => new Date(e.end) <= new Date())
   const brief = db.getBrief(date)
@@ -76,8 +75,6 @@ function todayView(): TodayView {
     events,
     brief,
     areas,
-    proposedCount: proposed.length + pendingNews().length,
-    proposed,
     pastEvents,
     flow: mergeFlow(flowSignals(getSnapshot(), events, new Date(), measuresForFlow()), brief?.flow, hiddenFlow(), date),
     weeklyAnswered: !!brief && db.getSetting('weekly.answered') === brief.generatedAt,
@@ -205,9 +202,9 @@ const api: Record<string, (...args: any[]) => unknown> = {
   },
 
   // novedades
-  'news.get': () => ({ pending: pendingNews(), running: newsRunning(), last: lastNewsAt() }),
+  'news.get': () => ({ running: newsRunning(), last: lastNewsAt() }),
   'news.review': () => withAi(() => reviewNews()),
-  'news.decide': (id: string, d: NewsDecision) => decideNews(id, d),
+  'items.retarget': (id: string, key: string) => retargetItem(id, key),
 
   // elementos
   'items.list': (filter) => db.listItems(filter),
@@ -275,11 +272,11 @@ const api: Record<string, (...args: any[]) => unknown> = {
   /** Reparte lo revisado: encargos a tu lista; lo de Jira se lo pasa a Claude (que pide OK antes de escribir). */
   'notes.distribute': (id: string, chosen: ReviewEntry[], skipped: ReviewEntry[]) => {
     const note = db.getNote(id)
+    // Lo que la detección automática había sacado de esta nota queda sustituido por lo que repartes ahora.
+    for (const i of db.listItems({ status: ['active'] }).filter((x) => x.sourceType === 'note' && x.sourceRef === id))
+      db.updateItem(i.id, { status: 'dismissed', dismissReason: 'Repartido al revisar la nota' })
     for (const e of chosen.filter((x) => x.tag === 'ENCARGO'))
       db.createItem({ kind: 'promise', title: e.text, person: e.person, dueDate: null, prepDays: 0, areaId: null, status: 'active', sourceType: 'note', sourceRef: id, sourceSnippet: null, sourceTool: null, context: `De la nota «${note?.title ?? ''}»` })
-    // Lo que la detección automática había propuesto de esta nota ya queda repartido.
-    for (const i of db.listItems({ status: ['proposed'] }).filter((x) => x.sourceRef === id))
-      db.updateItem(i.id, { status: 'dismissed', dismissReason: 'Repartido al revisar la nota' })
     addRoadNotes(
       chosen
         .filter((e) => e.tag !== 'ENCARGO' && e.roadKey)

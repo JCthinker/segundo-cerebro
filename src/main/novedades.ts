@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { acceptNews, rememberSeen, type NewsEntry, type NewsTarget } from '@shared/news'
+import { acceptNews, newsToTask, rememberSeen, type NewsEntry, type NewsTarget } from '@shared/news'
 import { isReadOnlyTool } from '@shared/permissions'
 import * as db from './db'
 import { dataChanged } from './events'
@@ -14,7 +14,7 @@ import { learn } from './learning'
 /**
  * Cada pocas horas, el modelo barato lee solo lo que no ha visto antes en tus herramientas
  * y propone qué hacer con cada cosa: añadirla a una tarea o iniciativa, crear un encargo,
- * llevarla a producto o ignorarla. Tú decides en la caja de Novedades.
+ * llevarla a producto o ignorarla. Lo que requiere algo entra directo en tu lista de tareas.
  */
 
 const PENDING = 'news.pending'
@@ -31,8 +31,6 @@ const read = <T>(key: string, fallback: T): T => {
   }
 }
 
-export const pendingNews = (): NewsEntry[] => read<NewsEntry[]>(PENDING, [])
-const savePending = (l: NewsEntry[]) => db.setSetting(PENDING, JSON.stringify(l.slice(0, 60)))
 export const lastNewsAt = (): string | null => db.getSetting(LAST)
 
 const NEWS_SCHEMA = {
@@ -135,9 +133,9 @@ async function doReview(): Promise<number> {
     const action = x.action === 'add' && !t ? 'encargo' : x.action
     return { id: randomUUID(), at: startedAt, ref: x.ref, tool: x.tool, from: x.from, summary: x.summary, context: x.context?.trim() || null, quote: x.quote?.trim().slice(0, 400) || null, action, target: t, title: x.title ?? x.summary, why: x.why }
   })
-  const pending = pendingNews()
-  const fresh = acceptNews(entries, pending, seen)
-  savePending([...fresh, ...pending])
+  const fresh = acceptNews(entries, [], seen)
+  for (const n of fresh) addToList(n)
+  if (fresh.length) dataChanged('items')
   db.setSetting(SEEN, JSON.stringify(rememberSeen(seen, raw.map((x) => x.ref))))
   db.setSetting(LAST, startedAt)
   return fresh.length
@@ -150,51 +148,34 @@ export async function maybeReviewNews(): Promise<void> {
   await reviewNews().catch(() => undefined)
 }
 
-export type NewsDecision =
-  | { how: 'accept' }
-  | { how: 'retarget'; target: NewsTarget }
-  | { how: 'asEncargo' }
-  | { how: 'dismiss'; reason?: string }
-
-/**
- * Lo que decides con cada novedad. Devuelve, si hace falta, el mensaje para que Claude
- * lo haga en Jira (con tu OK).
- */
-export function decideNews(id: string, d: NewsDecision): { talk: string | null } {
-  const all = pendingNews()
-  const n = all.find((x) => x.id === id)
-  if (!n) return { talk: null }
-  savePending(all.filter((x) => x.id !== id))
-  const ctx = `${n.summary}${n.from ? ` (${n.from}, ${n.tool})` : ` (${n.tool})`}`
-  let talk: string | null = null
-
-  const addTo = (t: NewsTarget) => {
-    if (t.kind === 'item') {
-      const it = db.getItem(t.id)
-      if (it) db.updateItem(it.id, { context: [it.context, `· ${ctx}${n.context ? ` — ${n.context}` : ''} — ${n.ref}`].filter(Boolean).join('\n') })
-    } else talk = `Añade este contexto como comentario en ${t.id} «${t.title}»: ${ctx}. Origen: ${n.ref}. Enséñame el comentario y pídeme OK antes de escribirlo.`
+/** Un mensaje leído entra directo en tu lista (ver shared/news: newsToTask). */
+function addToList(n: NewsEntry): void {
+  const r = newsToTask(n)
+  if (!r) return
+  if ('appendTo' in r) {
+    const it = db.getItem(r.appendTo)
+    const line = `· ${n.summary}${n.from ? ` (${n.from}, ${n.tool})` : ` (${n.tool})`}${n.context ? ` — ${n.context}` : ''} — ${n.ref}`
+    if (it) db.updateItem(it.id, { context: [it.context, line].filter(Boolean).join('\n') })
+    return
   }
+  const d = r.draft
+  db.createItem({ kind: d.kind, title: d.title, person: d.person, context: d.context, tag: d.tag, targetKey: d.targetKey, status: 'active', sourceType: 'mcp', sourceRef: n.ref, sourceTool: n.tool, sourceSnippet: n.quote ?? null })
+}
 
-  if (d.how === 'accept') {
-    if (n.action === 'add' && n.target) addTo(n.target)
-    else if (n.action === 'encargo') createEncargo(n)
-    else if (n.action === 'product')
-      talk = `Me ha llegado esto que puede ser una iniciativa nueva para ROAD: «${n.title}». ${ctx}. Origen: ${n.ref}. Mira si encaja en alguna iniciativa existente; si no, propónme cómo crearla en Backlog (problema, KPI) y pídeme OK antes de escribir en Jira.`
-  } else if (d.how === 'retarget') {
-    addTo(d.target)
-    learn('novedades', `Claude propuso «${n.action === 'add' && n.target ? `añadir a ${n.target.title}` : n.action}» para «${n.summary}», pero el usuario lo llevó a ${d.target.kind === 'road' ? d.target.id : 'su tarea'} «${d.target.title}».`)
-  } else if (d.how === 'asEncargo') {
-    createEncargo(n)
-    if (n.action !== 'encargo') learn('novedades', `Para «${n.summary}» Claude propuso «${n.action}», pero era un encargo.`)
-  } else {
-    learn('novedades', `Descartó «${n.summary}» (${n.tool}${n.from ? `, de ${n.from}` : ''})${d.reason ? `: ${d.reason}` : ''}.`)
-  }
-  dataChanged('news')
+/** Una sola vez: lo que quedaba en el antiguo buzón de novedades pasa a tu lista. */
+export function moveOldNewsToList(): void {
+  const old = read<NewsEntry[]>(PENDING, [])
+  if (!old.length) return
+  for (const n of old) addToList(n)
+  db.setSetting(PENDING, null)
   dataChanged('items')
-  return { talk }
 }
 
-function createEncargo(n: NewsEntry) {
-  db.createItem({ kind: 'promise', title: n.title ?? n.summary, person: n.from, status: 'active', sourceType: 'mcp', sourceRef: n.ref, sourceTool: n.tool, sourceSnippet: n.quote ?? null, context: n.context ? `${n.summary}\n\n${n.context}` : n.summary })
+/** Cambias el ticket donde va un contexto: se guarda y Claude aprende de ello. */
+export function retargetItem(id: string, key: string): void {
+  const it = db.getItem(id)
+  if (!it || it.targetKey === key) return
+  db.updateItem(id, { targetKey: key })
+  learn('novedades', `Claude propuso añadir «${it.title}» a ${it.targetKey ?? 'ningún ticket'}, pero el usuario lo llevó a ${key}.`)
+  dataChanged('items')
 }
-

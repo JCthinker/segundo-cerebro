@@ -2,6 +2,7 @@ import { app, BrowserWindow, globalShortcut, ipcMain, nativeTheme, screen, shell
 import { join } from 'node:path'
 import { isEmpty, openDb } from './db'
 import { seedDemo } from './seed'
+import { moveOldNewsToList } from './novedades'
 import { updateSettings } from './settings'
 import { registerIpc } from './ipc'
 import { startScheduler } from './scheduler'
@@ -94,6 +95,7 @@ app.whenReady().then(() => {
     seedDemo()
     updateSettings({ onboarded: true, briefHour: -1 })
   }
+  moveOldNewsToList()
   registerIpc()
   createMain()
   registerCaptureShortcut(toggleCapture)

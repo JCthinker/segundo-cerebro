@@ -76,13 +76,12 @@ Reglas:
 - Si el usuario es quien recibe la promesa de otra persona, no es una promesa suya: como mucho, una tarea de seguimiento si lo pide el texto.
 - Usa las reglas de «Mi flujo» para estimar plazos implícitos y márgenes de preparación (por ejemplo, «lo que pide Marta tiene 48 horas»).`
 
-/** Analiza un texto y guarda lo detectado como propuestas en la bandeja. Devuelve cuántas se crearon. */
+/** Analiza un texto y guarda lo detectado directamente en tu lista. Devuelve cuántas se crearon. */
 export async function extractToInbox(p: {
   text: string
   sourceType: SourceType
   sourceRef: string | null
   label: string
-  /** 'active' cuando el usuario ha pedido apuntarlo: entra directo en su lista, sin confirmar. */
   status?: 'proposed' | 'active'
 }): Promise<number> {
   if (p.text.trim().length < 8) return 0
@@ -163,7 +162,7 @@ async function dropRewordings<T extends { title: string; person?: string | null 
 }
 
 /**
- * Guarda lo detectado como propuestas en la bandeja, sin repetir tareas que ya existan
+ * Guarda lo detectado directamente en tu lista, sin repetir tareas que ya existan
  * o se hayan descartado, aunque estén redactadas con otras palabras.
  */
 export async function saveProposals(
@@ -171,7 +170,7 @@ export async function saveProposals(
   sourceType: SourceType,
   sourceRef: string | null,
   sourceTool: string | null = null,
-  status: 'proposed' | 'active' = 'proposed'
+  status: 'proposed' | 'active' = 'active'
 ): Promise<number> {
   const existing = existingForDedupe()
   const candidates = items.map((x) => {

@@ -15,3 +15,9 @@ export function itemTag(item: Pick<Item, 'title' | 'context' | 'sourceRef' | 'so
   if (/atlassian\.net/i.test(item.sourceRef ?? '')) return 'producto'
   return 'jc'
 }
+
+/** «Nueva»: la ha añadido Claude (de una nota, reunión o herramienta) hace menos de 2 días. */
+export function isNewFromClaude(item: Pick<Item, 'sourceType' | 'createdAt'>, now: Date): boolean {
+  if (item.sourceType === 'manual' || item.sourceType === 'capture') return false
+  return now.getTime() - new Date(item.createdAt).getTime() < 2 * 24 * 60 * 60_000
+}

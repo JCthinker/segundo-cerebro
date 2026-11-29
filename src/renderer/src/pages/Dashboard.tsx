@@ -5,7 +5,6 @@ import { isDone, planDays, todayIds, type DayPlan, type PlanEntry } from '@share
 import { placeByMeeting } from '@shared/meetings'
 import { itemTag, TAG_LABEL } from '@shared/tags'
 import { call, useAction, useData } from '../api'
-import { Inbox } from '../components/Inbox'
 import { CheckButton, ItemRow, RowActions, TagLabel } from '../components/ItemRow'
 import { Button, Card, ErrorNote, Icon, inputCls, SectionLabel, textareaCls } from '../components/ui'
 import { useNav } from '../nav'
@@ -73,8 +72,7 @@ export function Dashboard({ ai, shortcut }: { ai: AiStatus | null; shortcut: str
   const pendingToday = plan.overdue.length + today.entries.filter((e) => !isDone(e.s) && !inMeeting.has(e.s.item.id)).length + data.flow.length
   const subtitle = [
     plural(meetingsToday.length, 'reunión', 'reuniones'),
-    plural(pendingToday, 'cosa para hoy', 'cosas para hoy'),
-    data.proposedCount ? plural(data.proposedCount, 'cosa en el buzón', 'cosas en el buzón') : null
+    plural(pendingToday, 'cosa para hoy', 'cosas para hoy')
   ]
     .filter(Boolean)
     .join(' · ')
@@ -100,7 +98,6 @@ export function Dashboard({ ai, shortcut }: { ai: AiStatus | null; shortcut: str
 
       <QuickBox ai={ai} shortcut={shortcut} />
 
-      <Inbox proposed={data.proposed} items={ranked} />
       {data.lessonsNew >= 5 ? (
         <button className="mt-2 flex items-center gap-1.5 text-[12.5px] text-muted hover:text-ink" onClick={() => go('notes', 'mi-flujo')}>
           <Icon name="sparkles" className="h-3.5 w-3.5 text-clay" /> Claude ha aprendido {data.lessonsNew} cosas de tus correcciones · Convertirlas en reglas de Mi flujo →

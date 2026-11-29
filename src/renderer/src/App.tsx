@@ -60,7 +60,6 @@ export function App() {
   }, [page, param])
   const [ai, setAi] = useState<AiStatus | null>(null)
   const { data: settings, reload: reloadSettings } = useData<S & { shortcut: string | null }>('settings.get', [], ['settings'])
-  const { data: today } = useData<{ proposedCount: number }>('today.get', [], ['items', 'news'])
 
   const refreshAi = useCallback(() => void call<AiStatus | null>('ai.status').then(setAi), [])
   useEffect(() => {
@@ -117,9 +116,6 @@ export function App() {
               >
                 <Icon name={n.icon} />
                 {n.label}
-                {n.page === 'today' && today?.proposedCount ? (
-                  <span className="ml-auto rounded-full bg-clay px-1.5 text-[11px] font-semibold text-clay-ink">{today.proposedCount}</span>
-                ) : null}
               </button>
             ))}
           </nav>

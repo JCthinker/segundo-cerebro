@@ -94,9 +94,9 @@ Pablo duda de la estimación de FP-210, hay que revisarla con él.`
   task({ kind: 'task', title: 'Preparar la evaluación de Marta', dueDate: addDays(today, 10), prepDays: 3, sourceType: 'manual' })
   task({ kind: 'task', title: 'Renovar el portátil con IT', sourceType: 'manual' })
 
-  // En el buzón: detectado, sin aprobar
-  db.createItem({ kind: 'task', title: 'Revisar con Pablo la estimación de FP-210', person: 'Pablo', status: 'proposed', context: 'En el grooming Pablo dudó de la estimación.', sourceType: 'note', sourceRef: n1.id, sourceSnippet: 'Pablo duda de la estimación de FP-210' })
-  db.createItem({ kind: 'promise', title: 'Pasar a Sara el acceso a Metabase', person: 'Sara', dueDate: addDays(today, 1), status: 'proposed', sourceType: 'mcp', sourceTool: 'Slack', sourceSnippet: '¿me das acceso a Metabase?' })
+  // Detectado por Claude: entra directo en la lista (con la marca «Nueva»)
+  db.createItem({ kind: 'task', title: 'Revisar con Pablo la estimación de FP-210', person: 'Pablo', status: 'active', context: 'En el grooming Pablo dudó de la estimación.', sourceType: 'note', sourceRef: n1.id, sourceSnippet: 'Pablo duda de la estimación de FP-210' })
+  db.createItem({ kind: 'promise', title: 'Pasar a Sara el acceso a Metabase', person: 'Sara', dueDate: addDays(today, 1), status: 'active', sourceType: 'mcp', sourceTool: 'Slack', sourceSnippet: '¿me das acceso a Metabase?' })
   db.setSetting('news.pending', JSON.stringify([
     { id: 'demo-n1', at: ago(0), ref: 'demo:slack:1', tool: 'Slack', from: 'Pablo', summary: 'Pablo dice que FP-204 está bloqueada esperando a la API de pagos.', action: 'add', target: { kind: 'road', id: 'ROAD-20', title: 'Pagos recurrentes' }, title: null, why: 'Es un bloqueo de una tarea del sprint de ROAD-20.', context: 'Lo comentó en #equipo-pagos. Sin la API no pueden seguir.', quote: 'FP-204 parada hasta que pagos nos dé la API' },
     { id: 'demo-n2', at: ago(0), ref: 'demo:gmail:1', tool: 'Gmail', from: 'Luis', summary: 'Luis te pide el informe de horas del mes.', action: 'encargo', target: null, title: 'Mandar a Luis el informe de horas', why: 'Te lo pide a ti directamente.', context: null, quote: '¿Me pasas el informe de horas antes del viernes?' }

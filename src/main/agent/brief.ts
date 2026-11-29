@@ -9,7 +9,7 @@ import * as db from '../db'
 import { getSnapshot } from '../jira'
 import { currentMeasures } from '../measure'
 import { syncAllCalendars, syncAllPulls } from '../sources'
-import { pendingNews, reviewNews } from '../novedades'
+import { reviewNews } from '../novedades'
 import { cerebroServer } from './app-mcp'
 import { baseSystem } from './context'
 import { runAgent } from './client'
@@ -104,7 +104,7 @@ Tu trabajo:
 2. Para cada reunión de hoy y de mañana, una checklist corta (2-4 puntos) de qué preparar antes. En «yaSabidoDeJira» está lo que la app ya muestra sacado de Jira: no lo repitas, complétalo (contexto de notas, qué decidir, a quién preguntar). Usa search_notes y list_items para encontrar contexto relacionado con el título o los asistentes. Si no hay nada que preparar, deja la lista vacía.
 3. Proponer qué puede soltar (aplazar o delegar). Nunca encargos de otras personas.
 4. Indicar qué reglas de «Mi flujo» han influido.
-En «novedades» está lo nuevo de sus herramientas que aún no ha repasado: si algo es urgente, menciónalo en el resumen. En «nuevoPorConfirmar» está lo recién detectado en notas y herramientas (Jira, correo…) que el usuario aún no ha confirmado. No lo pongas en las 3 cosas de hoy, pero si algo es importante o urgente, menciónalo en el resumen para que lo revise.
+Lo que Claude detecta en notas y herramientas (Jira, correo…) ya entra directo en sus tareas: trátalo como el resto.
 Usa solo ids que aparezcan en los datos.`
 
 export async function generateBrief(useAI: boolean): Promise<Brief> {
@@ -112,7 +112,7 @@ export async function generateBrief(useAI: boolean): Promise<Brief> {
     // Antes de ordenar el día: calendario al día y lo nuevo de tus herramientas (Jira, correo…).
     await syncAllCalendars().catch(() => undefined)
     await syncAllPulls().catch(() => undefined)
-    // Y lo nuevo de tus herramientas (Slack, correo, Drive…), que va a Novedades.
+    // Y lo nuevo de tus herramientas (Slack, correo, Drive…), que entra directo en tus tareas.
     await reviewNews().catch(() => undefined)
   }
   const day = toDay(new Date())
@@ -149,11 +149,6 @@ export async function generateBrief(useAI: boolean): Promise<Brief> {
       : 'Sin leer todavía',
     accionesFlujo: signals.map((f) => ({ clave: f.key, titulo: f.title, porque: f.why })),
     agendaSemana: week.filter((e) => !e.allDay).map((e) => ({ titulo: e.title, inicio: e.start })),
-    novedades: pendingNews().slice(0, 10).map((n) => `${n.summary} (${n.tool})`),
-    // Lo detectado en notas y herramientas que el usuario aún no ha confirmado.
-    nuevoPorConfirmar: db.listItems({ status: ['proposed'] }).slice(0, 15).map((i) => ({
-      tipo: i.kind, titulo: i.title, persona: i.person, vence: i.dueDate, origen: i.sourceType
-    }))
   }
 
   const r = await runAgent({

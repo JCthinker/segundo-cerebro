@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { acceptNews, newsKind, rememberSeen, type NewsEntry } from '../src/shared/news'
+import { acceptNews, newsToTask, rememberSeen, type NewsEntry } from '../src/shared/news'
 
 const n = (p: Partial<NewsEntry>): NewsEntry => ({
   id: 'x', at: '2026-11-24T10:00:00Z', ref: 'slack:1', tool: 'Slack', from: 'Ana', summary: 'Algo', action: 'encargo', target: null, title: 'Algo', why: '', ...p
@@ -29,10 +29,19 @@ describe('explainNewsPrompt', () => {
   })
 })
 
-describe('buzón: tareas y apuntes', () => {
-  it('solo lo que Claude propone como tarea tuya entra en la lista', () => {
-    expect(newsKind({ action: 'encargo' })).toBe('tarea')
-    expect(newsKind({ action: 'add' })).toBe('apunte')
-    expect(newsKind({ action: 'product' })).toBe('apunte')
+describe('lo leído entra directo en tu lista', () => {
+  it('lo que te piden es una tarea tuya', () => {
+    const r = newsToTask(n({ action: 'encargo', title: 'Mandar el informe', from: 'Luis' }))
+    expect(r && 'draft' in r && r.draft).toMatchObject({ kind: 'promise', title: 'Mandar el informe', person: 'Luis', targetKey: null })
+  })
+  it('el contexto para Jira es una tarea con el ticket propuesto', () => {
+    const r = newsToTask(n({ action: 'add', summary: 'FP-204 bloqueada', target: { kind: 'road', id: 'ROAD-20', title: 'Pagos' } }))
+    expect(r && 'draft' in r && r.draft).toMatchObject({ title: 'Añadir contexto: FP-204 bloqueada', targetKey: 'ROAD-20', tag: 'producto' })
+  })
+  it('el contexto para una tarea tuya se le añade sin crear otra', () => {
+    expect(newsToTask(n({ action: 'add', target: { kind: 'item', id: 'i1', title: 'Informe' } }))).toEqual({ appendTo: 'i1' })
+  })
+  it('el ruido no crea nada', () => {
+    expect(newsToTask(n({ action: 'noise' }))).toBeNull()
   })
 })

@@ -71,8 +71,42 @@ export function acceptNews(incoming: NewsEntry[], pending: NewsEntry[], seen: st
   return out
 }
 
-/** En el buzón: «tarea» si al aprobarla entra en tu lista; «apunte» si es información para Jira o para una tarea que ya tienes. */
-export function newsKind(n: Pick<NewsEntry, 'action'>): 'tarea' | 'apunte' {
-  return n.action === 'encargo' ? 'tarea' : 'apunte'
+
+/** Lo que entra en tu lista a partir de un mensaje leído. */
+export interface NewsTaskDraft {
+  kind: 'task' | 'promise'
+  title: string
+  person: string | null
+  context: string
+  /** Para el contexto que va a Jira: el ticket ROAD donde añadirlo (se puede cambiar desde la tarea). */
+  targetKey: string | null
+  tag: 'producto' | null
 }
 
+/**
+ * Cada mensaje leído se convierte en una tarea de tu lista, sin pasar por un buzón:
+ * - alguien te pide algo → tarea tuya;
+ * - contexto para un ticket ROAD → tarea «Añadir contexto», con el ticket propuesto;
+ * - idea que no encaja en ninguna iniciativa → tarea «Proponer iniciativa nueva»;
+ * - contexto para una tarea tuya → se le añade a esa tarea directamente (appendTo);
+ * - ruido → nada.
+ */
+export function newsToTask(n: NewsEntry): { draft: NewsTaskDraft } | { appendTo: string } | null {
+  const about = [n.summary, n.context].filter(Boolean).join('\n\n')
+  if (n.action === 'noise') return null
+  if (n.action === 'add' && n.target?.kind === 'item') return { appendTo: n.target.id }
+  if (n.action === 'add' && n.target?.kind === 'road')
+    return { draft: { kind: 'task', title: `Añadir contexto: ${n.summary}`, person: null, context: about, targetKey: n.target.id, tag: 'producto' } }
+  if (n.action === 'product')
+    return {
+      draft: {
+        kind: 'task',
+        title: `Proponer iniciativa nueva en ROAD: ${n.title ?? n.summary}`,
+        person: n.from,
+        context: `${about}\n\nMira si encaja en alguna iniciativa que ya exista; si no, prepara cómo crearla en Backlog (problema y KPI).`,
+        targetKey: null,
+        tag: 'producto'
+      }
+    }
+  return { draft: { kind: 'promise', title: n.title ?? n.summary, person: n.from, context: about, targetKey: null, tag: null } }
+}

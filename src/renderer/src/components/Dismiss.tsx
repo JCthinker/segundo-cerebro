@@ -9,24 +9,12 @@ const QUICK = ['No me toca a mí', 'Ya está hecho', 'No es importante', 'Está 
  * Botón de descartar que pregunta (sin obligar) por qué. Claude usa esos motivos
  * para no volver a proponerte cosas parecidas.
  */
-export function DismissButton({
-  item,
-  onDismiss,
-  label,
-  align = 'right'
-}: {
-  item?: Item
-  /** Para lo que no es una tarea guardada (un mensaje del buzón): qué hacer al descartar. */
-  onDismiss?: (why: string) => void
-  label?: string
-  align?: 'left' | 'right'
-}) {
+export function DismissButton({ item, label, align = 'right' }: { item: Item; label?: string; align?: 'left' | 'right' }) {
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
   const dismiss = (why: string) => {
     setOpen(false)
-    if (onDismiss) onDismiss(why.trim())
-    else if (item) void call('items.update', item.id, { status: 'dismissed', dismissReason: why.trim() || null })
+    void call('items.update', item.id, { status: 'dismissed', dismissReason: why.trim() || null })
   }
   return (
     <div className="relative">

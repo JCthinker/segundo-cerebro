@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { itemTag } from '../src/shared/tags'
+import { isNewFromClaude, itemTag } from '../src/shared/tags'
 
 const it0 = { title: 'Algo', context: null, sourceRef: null, sourceTool: null }
 
@@ -18,5 +18,16 @@ describe('itemTag', () => {
   it('respeta la que eliges a mano', () => {
     expect(itemTag({ ...it0, title: 'ROAD-1', tag: 'jc' })).toBe('jc')
     expect(itemTag({ ...it0, tag: 'producto' })).toBe('producto')
+  })
+})
+
+describe('marca «Nueva»', () => {
+  const now = new Date('2026-11-29T12:00:00Z')
+  it('sale en lo que añade Claude los dos primeros días', () => {
+    expect(isNewFromClaude({ sourceType: 'mcp', createdAt: '2026-11-28T12:00:00Z' }, now)).toBe(true)
+    expect(isNewFromClaude({ sourceType: 'note', createdAt: '2026-11-26T12:00:00Z' }, now)).toBe(false)
+  })
+  it('no sale en lo que añades tú', () => {
+    expect(isNewFromClaude({ sourceType: 'manual', createdAt: '2026-11-29T11:00:00Z' }, now)).toBe(false)
   })
 })
