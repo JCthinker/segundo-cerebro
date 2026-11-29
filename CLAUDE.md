@@ -11,10 +11,10 @@ El dueño de la app no es programador. Habla en español: explica todo en lengua
 
 1. **Hacer el cambio** y añadir o ajustar tests en `tests/` cuando toque lógica (`src/shared/`, `src/main/`).
 2. **Comprobar**: `npm run typecheck` y `npm test` tienen que pasar. Si algo falla, arréglalo antes de seguir; no publiques nada en rojo.
-3. **Probar sin tocar sus datos reales** cuando haga falta abrir la app: `CEREBRO_DATA_DIR=/tmp/cerebro-prueba npm run dev`.
-4. **Guardar en GitHub sin preguntar**: commit en `main` con mensaje corto en español que diga qué cambia para él (no cómo), y `git push origin main`.
-5. **Publicar la versión nueva sin preguntar** cuando la tarea esté terminada y haya cambios en la app: sigue la skill `/publicar` (`.claude/skills/publicar/SKILL.md`). Una publicación por tarea terminada, no por cada commit. Los cambios que no afectan a la app (solo README, solo tests, `CLAUDE.md`, skills) se guardan pero no se publican.
-6. **Contarle el resultado** en dos o tres frases: qué cambia para él, en qué versión está y cómo verlo.
+3. **Enseñárselo en local** si el cambio se ve en la app: ábrela con datos de ejemplo, sin tocar sus datos reales (`CEREBRO_DEMO=1 CEREBRO_DATA_DIR=/tmp/cerebro-demo npm run dev`; si ya está abierta, se actualiza sola). Dile qué mirar y espera a que diga que le vale. Si pide ajustes, vuelve al paso 1.
+4. **Guardar en GitHub sin preguntar**: commit en `main` con mensaje corto en español que diga qué cambia para él (no cómo), y `git push origin main`. Guardar no es publicar: no llega a su app.
+5. **Publicar solo cuando él lo apruebe** («ok», «súbelo», «publica»…), nunca antes: sigue la skill `/publicar` (`.claude/skills/publicar/SKILL.md`). Una publicación por tarea aprobada, no por cada commit. Los cambios que no afectan a la app (solo README, solo tests, `CLAUDE.md`, skills) se guardan pero no se publican.
+6. **Contarle el resultado** en dos o tres frases: qué cambia para él y cómo verlo (antes de aprobar, en la ventana de prueba; después, en qué versión está).
 
 ## Nunca
 

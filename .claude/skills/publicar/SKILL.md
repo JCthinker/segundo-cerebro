@@ -1,6 +1,6 @@
 ---
 name: publicar
-description: Publica una versión nueva de Segundo Cerebro en GitHub Releases para que los Macs con la app instalada se actualicen solos. Úsala al terminar cualquier tarea que cambie la app, o cuando el usuario diga "publica", "saca versión" o "actualiza la app".
+description: Publica una versión nueva de Segundo Cerebro en GitHub Releases para que los Macs con la app instalada se actualicen solos. Úsala solo cuando el usuario haya visto el cambio en local y lo apruebe ("ok", "súbelo", "publica", "saca versión"); nunca solo por haber terminado una tarea.
 ---
 
 # Publicar una versión nueva
