@@ -1,6 +1,8 @@
 import { app, BrowserWindow, globalShortcut, ipcMain, nativeTheme, screen, shell } from 'electron'
 import { join } from 'node:path'
-import { openDb } from './db'
+import { isEmpty, openDb } from './db'
+import { seedDemo } from './seed'
+import { updateSettings } from './settings'
 import { registerIpc } from './ipc'
 import { startScheduler } from './scheduler'
 import { enabledConnectorNames } from './agent/connectors'
@@ -86,10 +88,16 @@ app.whenReady().then(() => {
   nativeTheme.themeSource = 'dark'
   app.setName('Segundo cerebro')
   openDb(join(app.getPath('userData'), 'cerebro.db'))
+  // Prueba local con datos de ejemplo: no lee tus calendarios, Jira ni novedades reales.
+  const demo = !!process.env.CEREBRO_DEMO
+  if (demo && isEmpty()) {
+    seedDemo()
+    updateSettings({ onboarded: true, briefHour: -1 })
+  }
   registerIpc()
   createMain()
   registerCaptureShortcut(toggleCapture)
-  startScheduler()
+  if (!demo) startScheduler()
   startUpdater()
   // Busca ya las conexiones de claude.ai para que la primera pregunta no tenga que esperar.
   setTimeout(() => {

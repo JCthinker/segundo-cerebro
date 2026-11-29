@@ -261,6 +261,10 @@ export function updateItem(id: string, patch: Partial<Omit<Item, 'id' | 'created
   )
   return getItem(id)
 }
+/** Solo para los datos de ejemplo: fecha en que se apuntó la tarea. */
+export function setItemCreatedAt(id: string, iso: string): void {
+  db.prepare('UPDATE items SET created_at = ? WHERE id = ?').run(iso, id)
+}
 export function deleteItem(id: string): void {
   db.prepare('DELETE FROM items WHERE id = ?').run(id)
   db.prepare('DELETE FROM item_notes WHERE item_id = ?').run(id)
