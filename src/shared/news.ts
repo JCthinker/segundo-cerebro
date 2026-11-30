@@ -76,7 +76,6 @@ export function acceptNews(incoming: NewsEntry[], pending: NewsEntry[], seen: st
 export interface NewsTaskDraft {
   kind: 'task' | 'promise'
   title: string
-  person: string | null
   context: string
   /** Para el contexto que va a Jira: el ticket ROAD donde añadirlo (se puede cambiar desde la tarea). */
   targetKey: string | null
@@ -96,17 +95,21 @@ export function newsToTask(n: NewsEntry): { draft: NewsTaskDraft } | { appendTo:
   if (n.action === 'noise') return null
   if (n.action === 'add' && n.target?.kind === 'item') return { appendTo: n.target.id }
   if (n.action === 'add' && n.target?.kind === 'road')
-    return { draft: { kind: 'task', title: `Añadir contexto: ${n.summary}`, person: null, context: about, targetKey: n.target.id, tag: 'producto' } }
+    return { draft: { kind: 'task', title: `Añadir contexto: ${n.summary}`, context: about, targetKey: n.target.id, tag: 'producto' } }
   if (n.action === 'product')
     return {
       draft: {
         kind: 'task',
         title: `Proponer iniciativa nueva en ROAD: ${n.title ?? n.summary}`,
-        person: n.from,
-        context: `${about}\n\nMira si encaja en alguna iniciativa que ya exista; si no, prepara cómo crearla en Backlog (problema y KPI).`,
+        context: `${withFrom(about, n.from)}\n\nMira si encaja en alguna iniciativa que ya exista; si no, prepara cómo crearla en Backlog (problema y KPI).`,
         targetKey: null,
         tag: 'producto'
       }
     }
-  return { draft: { kind: 'promise', title: n.title ?? n.summary, person: n.from, context: about, targetKey: null, tag: null } }
+  return { draft: { kind: 'promise', title: n.title ?? n.summary, context: withFrom(about, n.from), targetKey: null, tag: null } }
+}
+
+/** Quién lo pidió va en el propio contexto de la tarea. */
+function withFrom(about: string, from: string | null): string {
+  return from ? `De ${from}. ${about}` : about
 }

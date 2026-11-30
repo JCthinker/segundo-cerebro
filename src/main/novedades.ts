@@ -99,7 +99,7 @@ async function doReview(): Promise<number> {
     desde: lastNewsAt(),
     herramientas: names.map(connectorLabel),
     yaVisto: seen.slice(0, 200),
-    misCosas: items.map((i) => ({ id: i.id, titulo: i.title, persona: i.person })),
+    misCosas: items.map((i) => ({ id: i.id, titulo: i.title })),
     iniciativas: snap?.initiatives.filter((i) => !/done/i.test(i.status)).map((i) => ({ clave: i.key, titulo: i.title, estado: i.status })) ?? []
   }
   const startedAt = new Date().toISOString()
@@ -159,7 +159,7 @@ function addToList(n: NewsEntry): void {
     return
   }
   const d = r.draft
-  db.createItem({ kind: d.kind, title: d.title, person: d.person, context: d.context, tag: d.tag, targetKey: d.targetKey, status: 'active', sourceType: 'mcp', sourceRef: n.ref, sourceTool: n.tool, sourceSnippet: n.quote ?? null })
+  db.createItem({ kind: d.kind, title: d.title, context: d.context, tag: d.tag, targetKey: d.targetKey, status: 'active', sourceType: 'mcp', sourceRef: n.ref, sourceTool: n.tool, sourceSnippet: n.quote ?? null })
 }
 
 /** Una sola vez: lo que quedaba en el antiguo buzón de novedades pasa a tu lista. */

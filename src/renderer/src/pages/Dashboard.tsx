@@ -17,13 +17,13 @@ type Filter = 'all' | ItemTag
 
 export function Dashboard({ ai, shortcut }: { ai: AiStatus | null; shortcut: string | null }) {
   const { editItem, go } = useNav()
-  const { data, error } = useData<TodayView>('today.get', [], ['items', 'events', 'brief', 'areas', 'workflow', 'news'])
+  const { data, error } = useData<TodayView>('today.get', [], ['items', 'events', 'brief', 'workflow', 'news'])
   const gen = useAction((useAI: boolean) => call<Brief>('brief.generate', useAI))
   const [filter, setFilter] = useState<Filter>('all')
 
   if (error) return <ErrorNote>{error}</ErrorNote>
   if (!data) return null
-  const { ranked, brief, areas, date } = data
+  const { ranked, brief, date } = data
   const plan = planDays([...ranked, ...data.doneToday], data.events, date)
   const [today, ...next] = plan.days
   const byId = new Map(ranked.map((s) => [s.item.id, s]))
@@ -138,7 +138,7 @@ export function Dashboard({ ai, shortcut }: { ai: AiStatus | null; shortcut: str
                     <div className={`border-b border-line pt-3 pb-1 text-[11.5px] font-medium tracking-wide uppercase first-letter:uppercase ${g.danger ? 'text-danger' : 'text-faint'}`}>{g.label}</div>
                     {g.flow?.map((f) => <FlowRow key={f.key} f={f} />)}
                     {g.entries.map((e) => (
-                      <ItemRow key={e.s.item.id} scored={e.s} areas={areas} why={whyTop.get(e.s.item.id) ?? e.note ?? undefined} compact />
+                      <ItemRow key={e.s.item.id} scored={e.s} why={whyTop.get(e.s.item.id) ?? e.note ?? undefined} compact />
                     ))}
                   </div>
                 ))
@@ -334,7 +334,6 @@ function MiniRow({ s, note }: { s: ScoredItem; note: string | null }) {
       <div className="min-w-0 flex-1">
         <button className={`text-left hover:underline ${done ? 'text-faint line-through' : ''}`} onClick={() => editItem(item)} title={item.context ?? undefined}>
           {item.title}
-          {item.person ? <span className="text-clay"> → {item.person}</span> : null}
         </button>
         {note && !done ? <div className="text-[11.5px] text-faint">{note}</div> : null}
       </div>

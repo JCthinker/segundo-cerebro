@@ -8,10 +8,8 @@ export interface Item {
   id: string
   kind: ItemKind
   title: string
-  person: string | null
   dueDate: string | null // YYYY-MM-DD
   prepDays: number
-  areaId: string | null
   status: ItemStatus
   sourceType: SourceType
   sourceRef: string | null // id de nota, URL, clave Jira, ruta de archivo…
@@ -28,12 +26,6 @@ export interface Item {
   createdAt: string
   updatedAt: string
   doneAt: string | null
-}
-
-export interface Area {
-  id: string
-  name: string
-  weight: number
 }
 
 export interface Note {
@@ -198,7 +190,6 @@ export interface TodayView {
   doneToday: ScoredItem[]
   events: CalendarEvent[]
   brief: Brief | null
-  areas: Area[]
   /** Reuniones de las dos últimas semanas que ya han pasado, para ver qué tareas suyas se quedaron sin hacer. */
   pastEvents: CalendarEvent[]
   /** Flujo de producto · para hoy (sin lo que has ocultado). */

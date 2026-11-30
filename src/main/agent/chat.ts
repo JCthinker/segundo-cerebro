@@ -48,7 +48,6 @@ function describeItem(itemId: string | null): string {
     ? `Tarea de su lista (id ${item.id}):
 - Tipo: ${KIND_LABEL[item.kind]}
 - Título: ${item.title}${item.context ? `\n- Contexto: ${item.context}` : ''}
-- Persona: ${item.person ?? '—'}
 - Vence: ${item.dueDate ?? 'sin fecha'}
 - Origen: ${item.sourceTool ?? item.sourceType}${item.sourceRef ? ` (${item.sourceRef})` : ''}${item.sourceSnippet ? `\n- Frase de origen: «${item.sourceSnippet}»` : ''}${notesForPrompt(db.listItemNotes(item.id))}`
     : ''

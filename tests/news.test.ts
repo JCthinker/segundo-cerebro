@@ -32,7 +32,8 @@ describe('explainNewsPrompt', () => {
 describe('lo leído entra directo en tu lista', () => {
   it('lo que te piden es una tarea tuya', () => {
     const r = newsToTask(n({ action: 'encargo', title: 'Mandar el informe', from: 'Luis' }))
-    expect(r && 'draft' in r && r.draft).toMatchObject({ kind: 'promise', title: 'Mandar el informe', person: 'Luis', targetKey: null })
+    expect(r && 'draft' in r && r.draft).toMatchObject({ kind: 'promise', title: 'Mandar el informe', targetKey: null })
+    expect(r && 'draft' in r && r.draft.context).toMatch(/^De Luis\./)
   })
   it('el contexto para Jira es una tarea con el ticket propuesto', () => {
     const r = newsToTask(n({ action: 'add', summary: 'FP-204 bloqueada', target: { kind: 'road', id: 'ROAD-20', title: 'Pagos' } }))

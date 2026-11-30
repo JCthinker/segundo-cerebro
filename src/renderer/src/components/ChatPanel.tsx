@@ -180,7 +180,7 @@ export function ChatPanel({
   const now = working && last?.kind === 'steps' ? [...last.lines].reverse().find((l) => l.e.type === 'tool') : undefined
 
   return (
-    <aside className="no-drag flex h-full w-[420px] shrink-0 flex-col border-l border-line bg-raised">
+    <aside className="flex h-full w-[420px] shrink-0 flex-col border-l border-line bg-raised">
       {/* Cabecera */}
       <div className="flex items-center gap-2 border-b border-line px-4 pt-10 pb-3">
         <Icon name="sparkles" className="text-clay" />
@@ -341,7 +341,7 @@ function Steps({ lines }: { lines: Line[] }) {
 /** El contexto de la tarea, grande y legible: es lo que Claude va a usar. */
 function Context({ item }: { item: Item }) {
   const today = toDay(new Date())
-  const facts = [item.person ? `Con ${item.person}` : null, item.dueDate ? `Vence ${dueLabel(today, item.dueDate)}` : null, item.sourceTool ? `De ${item.sourceTool}` : null].filter(Boolean)
+  const facts = [item.dueDate ? `Vence ${dueLabel(today, item.dueDate)}` : null, item.sourceTool ? `De ${item.sourceTool}` : null].filter(Boolean)
   return (
     <div className="rounded-xl border border-line bg-panel p-4">
       <div className="mb-1.5 text-[12px] font-medium text-muted">Contexto</div>

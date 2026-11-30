@@ -48,8 +48,6 @@ const DEMO_WORKFLOW = `# Cómo trabajo
 
 export function seedTemplateOnly(): void {
   db.saveWorkflow(WORKFLOW_TEMPLATE)
-  db.upsertArea({ id: 'trabajo', name: 'Trabajo', weight: 1 })
-  db.upsertArea({ id: 'personal', name: 'Personal', weight: 1 })
 }
 
 /**
@@ -66,8 +64,6 @@ export function seedDemo(): void {
     return d.toISOString()
   }
   db.saveWorkflow(DEMO_WORKFLOW)
-  db.upsertArea({ id: 'trabajo', name: 'Trabajo', weight: 1 })
-  db.upsertArea({ id: 'personal', name: 'Personal', weight: 1 })
 
   const n1 = db.createNote('Grooming · notas')
   const n1Text = `Grooming del equipo.
@@ -89,14 +85,14 @@ Pablo duda de la estimación de FP-210, hay que revisarla con él.`
   task({ kind: 'task', title: 'Proponer en la sprint planning el objetivo del sprint (ROAD-20)', sourceType: 'manual' })
   task({ kind: 'task', title: 'Revisar con datos de PostHog el embudo de ROAD-16', dueDate: addDays(today, 3), sourceType: 'manual' })
   // JC (tuyas)
-  task({ kind: 'promise', title: 'Mandar a Luis el presupuesto de formación', person: 'Luis', dueDate: addDays(today, 2), sourceType: 'capture', sourceSnippet: 'te lo paso esta semana' })
-  task({ kind: 'task', title: 'Comentar con Ana el cambio de precios', person: 'Ana', sourceType: 'manual' })
+  task({ kind: 'promise', title: 'Mandar a Luis el presupuesto de formación', dueDate: addDays(today, 2), sourceType: 'capture', sourceSnippet: 'te lo paso esta semana' })
+  task({ kind: 'task', title: 'Comentar con Ana el cambio de precios', sourceType: 'manual' })
   task({ kind: 'task', title: 'Preparar la evaluación de Marta', dueDate: addDays(today, 10), prepDays: 3, sourceType: 'manual' })
   task({ kind: 'task', title: 'Renovar el portátil con IT', sourceType: 'manual' })
 
   // Detectado por Claude: entra directo en la lista (con la marca «Nueva»)
-  db.createItem({ kind: 'task', title: 'Revisar con Pablo la estimación de FP-210', person: 'Pablo', status: 'active', context: 'En el grooming Pablo dudó de la estimación.', sourceType: 'note', sourceRef: n1.id, sourceSnippet: 'Pablo duda de la estimación de FP-210' })
-  db.createItem({ kind: 'promise', title: 'Pasar a Sara el acceso a Metabase', person: 'Sara', dueDate: addDays(today, 1), status: 'active', sourceType: 'mcp', sourceTool: 'Slack', sourceSnippet: '¿me das acceso a Metabase?' })
+  db.createItem({ kind: 'task', title: 'Revisar con Pablo la estimación de FP-210', status: 'active', context: 'En el grooming Pablo dudó de la estimación.', sourceType: 'note', sourceRef: n1.id, sourceSnippet: 'Pablo duda de la estimación de FP-210' })
+  db.createItem({ kind: 'promise', title: 'Pasar a Sara el acceso a Metabase', dueDate: addDays(today, 1), status: 'active', sourceType: 'mcp', sourceTool: 'Slack', sourceSnippet: '¿me das acceso a Metabase?' })
   db.setSetting('news.pending', JSON.stringify([
     { id: 'demo-n1', at: ago(0), ref: 'demo:slack:1', tool: 'Slack', from: 'Pablo', summary: 'Pablo dice que FP-204 está bloqueada esperando a la API de pagos.', action: 'add', target: { kind: 'road', id: 'ROAD-20', title: 'Pagos recurrentes' }, title: null, why: 'Es un bloqueo de una tarea del sprint de ROAD-20.', context: 'Lo comentó en #equipo-pagos. Sin la API no pueden seguir.', quote: 'FP-204 parada hasta que pagos nos dé la API' },
     { id: 'demo-n2', at: ago(0), ref: 'demo:gmail:1', tool: 'Gmail', from: 'Luis', summary: 'Luis te pide el informe de horas del mes.', action: 'encargo', target: null, title: 'Mandar a Luis el informe de horas', why: 'Te lo pide a ti directamente.', context: null, quote: '¿Me pasas el informe de horas antes del viernes?' }

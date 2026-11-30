@@ -116,8 +116,7 @@ export async function generateBrief(useAI: boolean): Promise<Brief> {
     await reviewNews().catch(() => undefined)
   }
   const day = toDay(new Date())
-  const areas = db.listAreas()
-  const ranked = rankItems(db.listItems({ status: ['active'] }), day, areas)
+  const ranked = rankItems(db.listItems({ status: ['active'] }), day)
   const { from, to } = dayRange(day)
   const events = db.listEvents(from, to)
   const tomorrow = dayRange(addDays(day, 1))
@@ -139,7 +138,7 @@ export async function generateBrief(useAI: boolean): Promise<Brief> {
   }
   const data = {
     elementos: ranked.slice(0, 25).map((s) => ({
-      id: s.item.id, tipo: s.item.kind, titulo: s.item.title, persona: s.item.person, vence: s.item.dueDate,
+      id: s.item.id, tipo: s.item.kind, titulo: s.item.title, vence: s.item.dueDate,
       margenDias: s.item.prepDays, puntuacion: s.score, motivos: s.reasons, enRiesgo: s.atRisk
     })),
     agendaHoy: events.map(meetingForPrompt),

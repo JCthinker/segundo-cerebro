@@ -2,7 +2,6 @@ import Database from 'better-sqlite3'
 import { randomUUID } from 'node:crypto'
 import type {
   ActionRun,
-  Area,
   Brief,
   CalendarEvent,
   Item,
@@ -27,10 +26,9 @@ CREATE TABLE IF NOT EXISTS notes (
   plain TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, extracted_at TEXT
 );
 CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(note_id UNINDEXED, title, plain, tokenize='unicode61 remove_diacritics 2');
-CREATE TABLE IF NOT EXISTS areas (id TEXT PRIMARY KEY, name TEXT NOT NULL, weight REAL NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS items (
-  id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, person TEXT, due_date TEXT,
-  prep_days INTEGER NOT NULL DEFAULT 0, area_id TEXT, status TEXT NOT NULL,
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, due_date TEXT,
+  prep_days INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL,
   source_type TEXT NOT NULL, source_ref TEXT, source_snippet TEXT,
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, done_at TEXT
 );
@@ -71,6 +69,10 @@ export function openDb(file: string): void {
   if (!itemCols.some((c) => c.name === 'dismiss_reason')) db.exec('ALTER TABLE items ADD COLUMN dismiss_reason TEXT')
   if (!itemCols.some((c) => c.name === 'tag')) db.exec('ALTER TABLE items ADD COLUMN tag TEXT')
   if (!itemCols.some((c) => c.name === 'target_key')) db.exec('ALTER TABLE items ADD COLUMN target_key TEXT')
+  // Ya no se guardan la persona ni el área de las tareas.
+  if (itemCols.some((c) => c.name === 'person')) db.exec('ALTER TABLE items DROP COLUMN person')
+  if (itemCols.some((c) => c.name === 'area_id')) db.exec('ALTER TABLE items DROP COLUMN area_id')
+  db.exec('DROP TABLE IF EXISTS areas')
   // Ya no hay buzón: lo detectado que esperaba aprobación pasa a tu lista.
   db.prepare("UPDATE items SET status = 'active' WHERE status = 'proposed'").run()
   // Tareas de herramientas que no guardaron de cuál salen: se deduce del enlace.
@@ -181,36 +183,15 @@ export function searchNotes(q: string, limit = 8): { id: string; title: string; 
     .all(match, limit) as { id: string; title: string; snippet: string }[]
 }
 
-// ---------- areas ----------
-export function listAreas(): Area[] {
-  return db.prepare('SELECT id, name, weight FROM areas ORDER BY weight DESC, name').all() as Area[]
-}
-export function upsertArea(a: Partial<Area> & { name: string }): Area {
-  const id = a.id ?? randomUUID()
-  db.prepare('INSERT INTO areas(id, name, weight) VALUES(?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, weight = excluded.weight').run(
-    id, a.name, a.weight ?? 1
-  )
-  return { id, name: a.name, weight: a.weight ?? 1 }
-}
-export function deleteArea(id: string): void {
-  db.prepare('UPDATE items SET area_id = NULL WHERE area_id = ?').run(id)
-  db.prepare('DELETE FROM areas WHERE id = ?').run(id)
-}
-export function findAreaByName(name: string | null | undefined): Area | null {
-  if (!name) return null
-  const r = db.prepare('SELECT id, name, weight FROM areas WHERE lower(name) = lower(?)').get(name.trim()) as Area | undefined
-  return r ?? null
-}
-
 // ---------- items ----------
 type ItemRow = {
-  id: string; kind: ItemKind; title: string; person: string | null; due_date: string | null; prep_days: number
-  area_id: string | null; status: ItemStatus; source_type: SourceType; source_ref: string | null
+  id: string; kind: ItemKind; title: string; due_date: string | null; prep_days: number
+  status: ItemStatus; source_type: SourceType; source_ref: string | null
   source_snippet: string | null; source_tool: string | null; context: string | null; dismiss_reason: string | null; tag: string | null; target_key: string | null; created_at: string; updated_at: string; done_at: string | null
 }
 const toItem = (r: ItemRow): Item => ({
-  id: r.id, kind: r.kind, title: r.title, person: r.person, dueDate: r.due_date, prepDays: r.prep_days,
-  areaId: r.area_id, status: r.status, sourceType: r.source_type, sourceRef: r.source_ref,
+  id: r.id, kind: r.kind, title: r.title, dueDate: r.due_date, prepDays: r.prep_days,
+  status: r.status, sourceType: r.source_type, sourceRef: r.source_ref,
   sourceSnippet: r.source_snippet, sourceTool: r.source_tool ?? null,
   context: r.context ?? null, dismissReason: r.dismiss_reason ?? null, tag: r.tag === 'producto' || r.tag === 'jc' ? r.tag : null, targetKey: r.target_key ?? null, createdAt: r.created_at, updatedAt: r.updated_at, doneAt: r.done_at
 })
@@ -239,10 +220,10 @@ export function createItem(p: NewItem): Item {
   const id = randomUUID()
   const t = now()
   db.prepare(
-    `INSERT INTO items(id, kind, title, person, due_date, prep_days, area_id, status, source_type, source_ref, source_snippet, source_tool, context, tag, target_key, created_at, updated_at, done_at)
-     VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO items(id, kind, title, due_date, prep_days, status, source_type, source_ref, source_snippet, source_tool, context, tag, target_key, created_at, updated_at, done_at)
+     VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
-    id, p.kind, p.title.trim(), p.person ?? null, defaultDueDate(p.kind, p.dueDate, toDay(new Date())), p.prepDays ?? 0, p.areaId ?? null,
+    id, p.kind, p.title.trim(), defaultDueDate(p.kind, p.dueDate, toDay(new Date())), p.prepDays ?? 0,
     p.status ?? 'active', p.sourceType ?? 'manual', p.sourceRef ?? null, p.sourceSnippet ?? null, p.sourceTool ?? null,
     p.context?.trim() || null, p.tag ?? null, p.targetKey ?? null, t, t, null
   )
@@ -257,9 +238,9 @@ export function updateItem(id: string, patch: Partial<Omit<Item, 'id' | 'created
   // El motivo de descarte solo tiene sentido mientras siga descartado.
   if (patch.status && patch.status !== 'dismissed') next.dismissReason = null
   db.prepare(
-    `UPDATE items SET kind=?, title=?, person=?, due_date=?, prep_days=?, area_id=?, status=?, source_type=?, source_ref=?, source_snippet=?, context=?, dismiss_reason=?, tag=?, target_key=?, updated_at=?, done_at=? WHERE id=?`
+    `UPDATE items SET kind=?, title=?, due_date=?, prep_days=?, status=?, source_type=?, source_ref=?, source_snippet=?, context=?, dismiss_reason=?, tag=?, target_key=?, updated_at=?, done_at=? WHERE id=?`
   ).run(
-    next.kind, next.title, next.person, next.dueDate, next.prepDays, next.areaId, next.status, next.sourceType,
+    next.kind, next.title, next.dueDate, next.prepDays, next.status, next.sourceType,
     next.sourceRef, next.sourceSnippet, next.context?.trim() || null, next.dismissReason?.trim() || null, next.tag ?? null, next.targetKey ?? null, next.updatedAt, next.doneAt, id
   )
   return getItem(id)

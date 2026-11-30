@@ -29,11 +29,10 @@ export function cerebroServer(opts: { allowWrites: boolean; onChange?: () => voi
         kind: z.array(z.enum(['promise', 'deadline', 'task', 'decision'])).optional()
       },
       async ({ status, kind }) => {
-        const areas = db.listAreas()
         return json(
           db.listItems({ status: status ?? ['active'], kind }).map((i) => ({
-            id: i.id, kind: i.kind, title: i.title, person: i.person, dueDate: i.dueDate, prepDays: i.prepDays,
-            area: areas.find((a) => a.id === i.areaId)?.name ?? null, status: i.status, source: i.sourceSnippet
+            id: i.id, kind: i.kind, title: i.title, dueDate: i.dueDate, prepDays: i.prepDays,
+            status: i.status, source: i.sourceSnippet
           }))
         )
       }
@@ -58,14 +57,13 @@ export function cerebroServer(opts: { allowWrites: boolean; onChange?: () => voi
           kind: z.enum(['promise', 'deadline', 'task', 'decision']),
           title: z.string(),
           context: z.string().optional().describe('Una o dos frases: qué ha pasado y qué hay que hacer'),
-          person: z.string().nullable().optional(),
           dueDate: z.string().nullable().optional().describe('YYYY-MM-DD'),
           prepDays: z.number().int().min(0).optional(),
           snippet: z.string().optional()
         },
         async (a) => {
           const item = db.createItem({
-            kind: a.kind, title: a.title, person: a.person ?? null, dueDate: a.dueDate ?? null, prepDays: a.prepDays ?? 0,
+            kind: a.kind, title: a.title, dueDate: a.dueDate ?? null, prepDays: a.prepDays ?? 0,
             status: 'active', sourceType: 'manual', sourceSnippet: a.snippet ?? null, context: a.context ?? null
           })
           opts.onChange?.()

@@ -79,7 +79,7 @@ const CUE = /\b(reunion|meeting|1:1|1-1|one ?on ?one|sync|comite|llamada|call|co
 const personWords = (a: string) => words(a.split('@')[0].replace(/[._-]/g, ' '))
 
 /** ¿Esta tarea es para esta reunión? */
-export function taskIsForMeeting(item: Pick<Item, 'title' | 'context' | 'person'>, e: CalendarEvent): boolean {
+export function taskIsForMeeting(item: Pick<Item, 'title' | 'context'>, e: CalendarEvent): boolean {
   const text = norm(`${item.title} ${item.context ?? ''}`)
   const own = new Set(words(text))
   const type = meetingType(e.title)
@@ -90,8 +90,8 @@ export function taskIsForMeeting(item: Pick<Item, 'title' | 'context' | 'person'
   const inTitle = title.filter((w) => own.has(w)).length
   if (title.length && inTitle === title.length && (title.length >= 2 || cue)) return true
   if (!cue) return false
-  // La persona de la tarea (o alguien nombrado en ella) va a la reunión: «Comentar con Ana el precio» y un 1:1 con Ana.
-  const people = [...(item.person ? personWords(item.person) : []), ...own]
+  // Alguien nombrado en la tarea va a la reunión: «Comentar con Ana el precio» y un 1:1 con Ana.
+  const people = [...own]
   const small = e.attendees.length > 0 && e.attendees.length <= 4
   return small && e.attendees.some((a) => {
     const name = personWords(a)
@@ -99,7 +99,7 @@ export function taskIsForMeeting(item: Pick<Item, 'title' | 'context' | 'person'
   })
 }
 
-type MeetingTask = Pick<Item, 'id' | 'title' | 'context' | 'person' | 'dueDate'> & { createdAt?: string }
+type MeetingTask = Pick<Item, 'id' | 'title' | 'context' | 'dueDate'> & { createdAt?: string }
 
 export interface MeetingPlacement {
   /** Reunión que aún no ha terminado → tareas que van debajo de ella. */

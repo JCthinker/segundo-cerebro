@@ -57,7 +57,6 @@ async function extractNote(id: string, force = false): Promise<number> {
 
 function todayView(): TodayView {
   const date = toDay(new Date())
-  const areas = db.listAreas()
   // Agenda de los próximos 7 días, para el dashboard.
   const from = dayRange(date).from
   const to = dayRange(addDays(date, 6)).to
@@ -67,14 +66,13 @@ function todayView(): TodayView {
   const active = db.listItems({ status: ['active'] })
   return {
     date,
-    ranked: rankItems(active, date, areas),
+    ranked: rankItems(active, date),
     doneToday: db
       .listItems({ status: ['done'] })
       .filter((i) => i.doneAt && toDay(new Date(i.doneAt)) === date)
-      .map((i) => scoreItem(i, date, areas)),
+      .map((i) => scoreItem(i, date)),
     events,
     brief,
-    areas,
     pastEvents,
     flow: mergeFlow(flowSignals(getSnapshot(), events, new Date(), measuresForFlow()), brief?.flow, hiddenFlow(), date),
     weeklyAnswered: !!brief && db.getSetting('weekly.answered') === brief.generatedAt,
@@ -276,7 +274,7 @@ const api: Record<string, (...args: any[]) => unknown> = {
     for (const i of db.listItems({ status: ['active'] }).filter((x) => x.sourceType === 'note' && x.sourceRef === id))
       db.updateItem(i.id, { status: 'dismissed', dismissReason: 'Repartido al revisar la nota' })
     for (const e of chosen.filter((x) => x.tag === 'ENCARGO'))
-      db.createItem({ kind: 'promise', title: e.text, person: e.person, dueDate: null, prepDays: 0, areaId: null, status: 'active', sourceType: 'note', sourceRef: id, sourceSnippet: null, sourceTool: null, context: `De la nota «${note?.title ?? ''}»` })
+      db.createItem({ kind: 'promise', title: e.text + (e.person ? ` (${e.person})` : ''), dueDate: null, prepDays: 0, status: 'active', sourceType: 'note', sourceRef: id, sourceSnippet: null, sourceTool: null, context: `De la nota «${note?.title ?? ''}»` })
     addRoadNotes(
       chosen
         .filter((e) => e.tag !== 'ENCARGO' && e.roadKey)
@@ -331,19 +329,6 @@ const api: Record<string, (...args: any[]) => unknown> = {
     const skill = `---\nname: mi-flujo\ndescription: Cómo trabaja el usuario: prioridades, reglas, personas clave y permisos. Úsalo para priorizar, planificar o actuar en su nombre.\n---\n\n${md}`
     await writeFile(r.filePath, skill, 'utf8')
     return r.filePath
-  },
-
-  // áreas
-  'areas.list': () => db.listAreas(),
-  'areas.upsert': (a) => {
-    const r = db.upsertArea(a)
-    dataChanged('areas')
-    return r
-  },
-  'areas.delete': (id: string) => {
-    db.deleteArea(id)
-    dataChanged('areas')
-    return true
   },
 
   // fuentes y herramientas

@@ -7,10 +7,8 @@ import { runAgent } from './client'
 export interface Extracted {
   kind: ItemKind
   title: string
-  person: string | null
   dueDate: string | null
   prepDays: number
-  area: string | null
   snippet: string
   context?: string | null
   ref?: string | null
@@ -27,7 +25,7 @@ export const ITEMS_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['kind', 'title', 'context', 'person', 'dueDate', 'prepDays', 'area', 'snippet', 'ref', 'tool'],
+        required: ['kind', 'title', 'context', 'dueDate', 'prepDays', 'snippet', 'ref', 'tool'],
         properties: {
           kind: { type: 'string', enum: ['promise', 'deadline', 'task', 'decision'] },
           title: { type: 'string', description: 'Acción breve en infinitivo, p. ej. «Enviar el informe a Ana»' },
@@ -36,10 +34,8 @@ export const ITEMS_SCHEMA = {
             description:
               'Una o dos frases para el usuario, en segunda persona: qué ha pasado, por qué le toca a él y qué tiene que hacer exactamente (p. ej. «Ana preguntó en #producto si el informe estará el jueves. Le dijiste que sí: envíaselo por correo antes del jueves.»)'
           },
-          person: { type: ['string', 'null'], description: 'A quién se le prometió o de quién depende' },
           dueDate: { type: ['string', 'null'], description: 'YYYY-MM-DD; resuelve fechas relativas respecto a hoy. null si no hay fecha (se pondrá mañana)' },
           prepDays: { type: 'integer', minimum: 0, description: 'Días de trabajo necesarios antes de la fecha' },
-          area: { type: ['string', 'null'], description: 'Una de las áreas del usuario, si encaja' },
           snippet: { type: 'string', description: 'Frase literal del texto de donde sale' },
           ref: { type: ['string', 'null'], description: 'Enlace o identificador de origen (URL, clave de ticket…), si lo hay' },
           tool: {
@@ -65,7 +61,7 @@ export const TOOL_ITEMS_SCHEMA = (() => {
 })()
 
 const EXTRACT_ROLE = `Eres el extractor del «segundo cerebro» del usuario. Lees un texto (una nota, un correo, un acta, un mensaje…) y detectas:
-- promise (un «encargo»): algo que otra persona le pide al usuario o que él se comprometió a hacer para otra persona («¿me pasas el informe?», «te lo paso el viernes»). Pon siempre en person quién lo pidió. Los encargos van a su lista, no a Jira.
+- promise (un «encargo»): algo que otra persona le pide al usuario o que él se comprometió a hacer para otra persona («¿me pasas el informe?», «te lo paso el viernes»). Di en el título o el contexto quién lo pidió. Los encargos van a su lista, no a Jira.
 - deadline: una entrega o fecha límite.
 - task: algo que el usuario tiene que hacer, sin otra persona esperando. Si es trabajo técnico para el equipo (una tarea para FP), no es una tarea suya: como mucho «Crear en FP la tarea …».
 - decision: una decisión tomada que conviene recordar.
@@ -117,7 +113,7 @@ export function dismissedWithReason(limit = 40): Item[] {
 
 /** Lista para el prompt: lo pendiente y lo descartado, para que Claude no lo repita. */
 export function knownForPrompt(): string {
-  const line = (i: Item) => `- ${i.title}${i.person ? ` (${i.person})` : ''}${i.dueDate ? ` · ${i.dueDate}` : ''}`
+  const line = (i: Item) => `- ${i.title}${i.dueDate ? ` · ${i.dueDate}` : ''}`
   const all = existingForDedupe()
   const open = all.filter((i) => i.status === 'proposed' || i.status === 'active').slice(0, 80).map(line)
   const closed = all.filter((i) => i.status !== 'proposed' && i.status !== 'active').slice(0, 40).map(line)
@@ -140,10 +136,10 @@ const SAME_TASK_SCHEMA = {
  * Segunda comprobación con Claude: quita las propuestas que son la misma tarea que otra
  * (ya apuntada o de la misma tanda) dicha con otras palabras. Si falla, se queda con todo.
  */
-async function dropRewordings<T extends { title: string; person?: string | null }>(candidates: T[], existing: Item[]): Promise<T[]> {
+async function dropRewordings<T extends { title: string }>(candidates: T[], existing: Item[]): Promise<T[]> {
   if (!candidates.length || (candidates.length < 2 && !existing.length)) return candidates
-  const prev = existing.slice(0, 150).map((i) => `- ${i.title}${i.person ? ` (${i.person})` : ''}`).join('\n')
-  const next = candidates.map((c, n) => `${n + 1}. ${c.title}${c.person ? ` (${c.person})` : ''}`).join('\n')
+  const prev = existing.slice(0, 150).map((i) => `- ${i.title}`).join('\n')
+  const next = candidates.map((c, n) => `${n + 1}. ${c.title}`).join('\n')
   try {
     const r = await runAgent({
       system:
@@ -183,10 +179,8 @@ export async function saveProposals(
     db.createItem({
       kind: x.kind,
       title: x.title,
-      person: x.person || null,
       dueDate: due,
       prepDays: Math.max(0, Math.round(x.prepDays || 0)),
-      areaId: db.findAreaByName(x.area)?.id ?? null,
       status,
       sourceType,
       sourceRef: x.sourceRef,

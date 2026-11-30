@@ -42,7 +42,7 @@ export async function suggestRules(): Promise<RuleSuggestion[]> {
   const items = db
     .listItems({ status: ['active', 'done', 'renegotiated'] })
     .slice(0, 80)
-    .map((i) => `- [${i.kind}/${i.status}] ${i.title}${i.person ? ` · ${i.person}` : ''}${i.dueDate ? ` · ${i.dueDate}` : ''}`)
+    .map((i) => `- [${i.kind}/${i.status}] ${i.title}${i.dueDate ? ` · ${i.dueDate}` : ''}`)
     .join('\n')
   const dismissed = dismissedWithReason(60)
     .map((i) => `- «${i.title}»${i.sourceTool ? ` (de ${i.sourceTool})` : ''}: ${i.dismissReason}`)

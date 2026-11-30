@@ -74,7 +74,15 @@ body {
 .drag {
   -webkit-app-region: drag;
 }
-.no-drag {
+.no-drag,
+button,
+a,
+input,
+textarea,
+select,
+[role='button'],
+[contenteditable='true'] {
+  /* Lo que se pulsa o se escribe nunca arrastra la ventana, aunque esté en la franja de arriba. */
   -webkit-app-region: no-drag;
 }
 

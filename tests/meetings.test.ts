@@ -44,7 +44,7 @@ describe('tasksByMeeting', () => {
   const ev = (id: string, title: string, day: string, attendees: string[] = []) => ({
     id, sourceId: 's', title, start: `${day}T10:00:00`, end: `${day}T11:00:00`, allDay: false, location: null, attendees, description: null
   })
-  const task = (id: string, title: string, dueDate: string | null = null, person: string | null = null) => ({ id, title, context: null, person, dueDate })
+  const task = (id: string, title: string, dueDate: string | null = null, context: string | null = null) => ({ id, title, context, dueDate })
   const events = [ev('g', 'Grooming equipo pagos', '2026-11-27'), ev('a', '1:1 Ana', '2026-11-26', ['ana.lopez@empresa.com', 'yo@empresa.com']), ev('s', 'Sync pricing', '2026-11-25', ['Marta', 'Pablo', 'Luis', 'Eva', 'Raúl'])]
 
   it('pone debajo de la reunión las tareas que hablan de ella', () => {
@@ -69,8 +69,8 @@ describe('tasksByMeeting', () => {
     expect(m.size).toBe(0)
   })
 
-  it('usa la persona de la tarea si va a una reunión pequeña con ella', () => {
-    const m = tasksByMeeting([task('1', 'Preguntar por el presupuesto', null, 'Ana')], events, now2)
+  it('usa quién lo pidió (en el contexto) si va a una reunión pequeña con ella', () => {
+    const m = tasksByMeeting([task('1', 'Preguntar por el presupuesto', null, 'De Ana. Quiere saber cuánto queda.')], events, now2)
     expect(m.get('a')).toEqual(['1'])
   })
 })
@@ -78,7 +78,7 @@ describe('tasksByMeeting', () => {
 describe('placeByMeeting', () => {
   const now = new Date('2026-11-25T12:00:00')
   const ev = (id: string, title: string, start: string, end: string) => ({ id, sourceId: 's', title, start, end, allDay: false, location: null, attendees: [], description: null })
-  const task = (id: string, title: string, createdAt: string) => ({ id, title, context: null, person: null, dueDate: null, createdAt })
+  const task = (id: string, title: string, createdAt: string) => ({ id, title, context: null, dueDate: null, createdAt })
   const events = [ev('g1', 'Grooming', '2026-11-24T10:00:00', '2026-11-24T11:00:00'), ev('g2', 'Grooming', '2026-11-27T10:00:00', '2026-11-27T11:00:00')]
 
   it('si la reunión ya pasó, la tarea queda pendiente de esa reunión', () => {

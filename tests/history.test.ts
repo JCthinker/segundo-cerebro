@@ -3,7 +3,7 @@ import { buildHistory, requestTitle } from '../src/shared/history'
 import type { ActionRun, Item } from '../src/shared/types'
 
 const item = (p: Partial<Item>): Item => ({
-  id: 'i', kind: 'task', title: 'Tarea', person: null, dueDate: null, prepDays: 0, areaId: null, status: 'active',
+  id: 'i', kind: 'task', title: 'Tarea', dueDate: null, prepDays: 0, status: 'active',
   sourceType: 'manual', sourceRef: null, sourceSnippet: null, createdAt: '2026-11-20T08:00:00Z', updatedAt: '2026-11-20T08:00:00Z', doneAt: null, ...p
 })
 const run = (p: Partial<ActionRun>): ActionRun => ({

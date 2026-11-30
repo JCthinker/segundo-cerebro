@@ -1,4 +1,4 @@
-import type { Area, Item, ItemTag, ScoredItem } from '@shared/types'
+import type { Item, ItemTag, ScoredItem } from '@shared/types'
 import { formatRelative } from '@shared/dates'
 import { toolFromRef } from '@shared/dedupe'
 import { isNewFromClaude, itemTag, TAG_LABEL } from '@shared/tags'
@@ -73,21 +73,18 @@ export function SourceLine({ item, full }: { item: Item; full?: boolean }) {
 export function ItemRow({
   scored,
   item: plain,
-  areas,
   index,
   why,
   compact
 }: {
   scored?: ScoredItem
   item?: Item
-  areas: Area[]
   index?: number
   why?: string
   compact?: boolean
 }) {
   const { resolve, editItem } = useNav()
   const item = scored?.item ?? plain!
-  const area = areas.find((a) => a.id === item.areaId)
   const reasons = why ?? scored?.reasons.join(' · ')
   const isDone = item.status === 'done'
   const done = () => call('items.update', item.id, { status: 'done' })
@@ -133,8 +130,6 @@ export function ItemRow({
       <div className="flex shrink-0 items-center gap-1.5">
         {isNewFromClaude(item, new Date()) ? <Pill tone="success">Nueva</Pill> : null}
         <TagPill item={item} />
-        {item.person ? <Pill tone="neutral">→ {item.person}</Pill> : null}
-        {area && !compact ? <Pill tone="neutral">{area.name}</Pill> : null}
         <DuePill item={item} atRisk={scored?.atRisk} />
         {index !== undefined ? (
           <Button size="sm" variant="ghost" className="opacity-0 group-hover:opacity-100" onClick={done} title="Marcar como hecho">

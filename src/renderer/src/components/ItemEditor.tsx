@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { addDays, toDay } from '@shared/dates'
 import { noteWhen, type ItemNote } from '@shared/item-notes'
-import type { Area, Item, ItemKind, ItemStatus, ItemTag } from '@shared/types'
+import type { Item, ItemKind, ItemStatus, ItemTag } from '@shared/types'
 import { itemTag, TAG_LABEL } from '@shared/tags'
 import { call, useAction, useData } from '../api'
 import { useNav } from '../nav'
@@ -48,9 +48,8 @@ function GrowingText({ value, onChange, placeholder, minRows = 4, autoFocus, onK
 
 export function ItemEditor({ item, defaults, onClose }: { item: Item | null; defaults?: Partial<Item>; onClose: () => void }) {
   const { resolve } = useNav()
-  const { data: areas = [] } = useData<Area[]>('areas.list', [], ['areas'])
   const [f, setF] = useState<Partial<Item>>(
-    item ?? { kind: 'task', title: '', person: null, dueDate: addDays(toDay(new Date()), 1), prepDays: 0, areaId: null, status: 'active', ...defaults }
+    item ?? { kind: 'task', title: '', dueDate: addDays(toDay(new Date()), 1), prepDays: 0, status: 'active', ...defaults }
   )
   const set = <K extends keyof Item>(k: K, v: Item[K]) => setF((p) => ({ ...p, [k]: v }))
   const save = useAction(async () => {
@@ -124,24 +123,11 @@ export function ItemEditor({ item, defaults, onClose }: { item: Item | null; def
                 <option value="decision">Decisión</option>
               </select>
             </Field>
-            <Field label="Persona" hint={f.kind === 'promise' ? 'Quién te lo pidió' : undefined}>
-              <input className={inputCls} value={f.person ?? ''} onChange={(e) => set('person', e.target.value || null)} placeholder="Ana" />
-            </Field>
             <Field label="Fecha límite">
               <input type="date" className={inputCls} value={f.dueDate ?? ''} onChange={(e) => set('dueDate', e.target.value || null)} />
             </Field>
             <Field label="Días de preparación" hint="Cuántos días necesitas antes de la fecha">
               <input type="number" min={0} className={inputCls} value={f.prepDays ?? 0} onChange={(e) => set('prepDays', Math.max(0, Number(e.target.value) || 0))} />
-            </Field>
-            <Field label="Área">
-              <select className={inputCls} value={f.areaId ?? ''} onChange={(e) => set('areaId', e.target.value || null)}>
-                <option value="">Sin área</option>
-                {areas.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
             </Field>
             <Field label="Estado">
               <select className={inputCls} value={f.status} onChange={(e) => set('status', e.target.value as ItemStatus)}>

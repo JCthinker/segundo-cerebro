@@ -103,6 +103,8 @@ export function App() {
 
   return (
     <NavContext.Provider value={nav}>
+      {/* Franja invisible arriba de toda la ventana para poder arrastrarla desde cualquier punto. */}
+      <div className="drag pointer-events-none fixed inset-x-0 top-0 h-10" aria-hidden />
       <div className="flex h-full">
         <aside className="drag flex w-52 shrink-0 flex-col border-r border-line bg-panel px-2.5 pt-11 pb-3">
           <nav className="no-drag space-y-0.5">

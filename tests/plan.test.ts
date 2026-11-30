@@ -7,8 +7,8 @@ const TODAY = '2026-11-22'
 
 function item(p: Partial<Item>): Item {
   return {
-    id: p.id ?? Math.random().toString(36).slice(2), kind: 'task', title: 't', person: null, dueDate: null, prepDays: 0,
-    areaId: null, status: 'active', sourceType: 'manual', sourceRef: null, sourceSnippet: null,
+    id: p.id ?? Math.random().toString(36).slice(2), kind: 'task', title: 't', dueDate: null, prepDays: 0,
+    status: 'active', sourceType: 'manual', sourceRef: null, sourceSnippet: null,
     createdAt: TODAY, updatedAt: TODAY, doneAt: null, ...p
   }
 }
@@ -27,8 +27,7 @@ describe('planDays', () => {
       item({ id: 'lejos', dueDate: '2027-01-10' }),
       item({ id: 'sin-fecha' })
     ],
-    TODAY,
-    []
+    TODAY
   )
   const plan = planDays(ranked, [ev('reunion-manana', '2026-11-23T09:00:00'), ev('festivo', '2026-11-24', true)], TODAY)
   const day = (id: string) => plan.days.find((d) => d.entries.some((e) => e.s.item.id === id))?.day
@@ -72,9 +71,9 @@ describe('fecha por defecto', () => {
 
 describe('todayIds', () => {
   it('solo incluye lo que toca hoy: si mueves la fecha, deja de estar', () => {
-    const before = planDays(rankItems([item({ id: 'x', dueDate: TODAY }), item({ id: 'sin' })], TODAY, []), [], TODAY)
+    const before = planDays(rankItems([item({ id: 'x', dueDate: TODAY }), item({ id: 'sin' })], TODAY), [], TODAY)
     expect(todayIds(before)).toEqual(new Set(['x', 'sin']))
-    const after = planDays(rankItems([item({ id: 'x', dueDate: '2026-11-26' }), item({ id: 'sin' })], TODAY, []), [], TODAY)
+    const after = planDays(rankItems([item({ id: 'x', dueDate: '2026-11-26' }), item({ id: 'sin' })], TODAY), [], TODAY)
     expect(todayIds(after)).toEqual(new Set(['sin']))
     expect(after.days.find((d) => d.day === '2026-11-26')!.entries.map((e) => e.s.item.id)).toEqual(['x'])
   })
@@ -82,9 +81,9 @@ describe('todayIds', () => {
 
 describe('lo hecho hoy', () => {
   it('se queda en su día, al final; si estaba atrasado, en hoy', () => {
-    const hecho = scoreItem(item({ id: 'hecho', dueDate: '2026-11-24', status: 'done' }), TODAY, [])
-    const viejo = scoreItem(item({ id: 'viejo', dueDate: '2026-11-20', status: 'done' }), TODAY, [])
-    const ranked = rankItems([item({ id: 'pendiente', dueDate: '2026-11-24' })], TODAY, [])
+    const hecho = scoreItem(item({ id: 'hecho', dueDate: '2026-11-24', status: 'done' }), TODAY)
+    const viejo = scoreItem(item({ id: 'viejo', dueDate: '2026-11-20', status: 'done' }), TODAY)
+    const ranked = rankItems([item({ id: 'pendiente', dueDate: '2026-11-24' })], TODAY)
     const plan = planDays([hecho, viejo, ...ranked], [], TODAY)
     expect(plan.days[2].entries.map((e) => e.s.item.id)).toEqual(['pendiente', 'hecho'])
     expect(plan.days[0].entries.map((e) => e.s.item.id)).toEqual(['viejo'])

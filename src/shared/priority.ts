@@ -1,4 +1,4 @@
-import type { Area, Item, ScoredItem } from './types'
+import type { Item, ScoredItem } from './types'
 import { diffDays } from './dates'
 
 /**
@@ -7,21 +7,15 @@ import { diffDays } from './dates'
  *
  *  - compromiso: una promesa a otra persona pesa más que una tarea propia
  *  - urgencia: días hasta (fecha límite − margen de preparación)
- *  - importancia: multiplicador por el peso del área
  */
-export function scoreItem(item: Item, today: string, areas: Area[]): ScoredItem {
+export function scoreItem(item: Item, today: string): ScoredItem {
   const reasons: string[] = []
   let score = 0
 
   switch (item.kind) {
     case 'promise':
-      if (item.person) {
-        score += 30
-        reasons.push(`Encargo de ${item.person}`)
-      } else {
-        score += 20
-        reasons.push('Es un encargo')
-      }
+      score += 30
+      reasons.push('Es un encargo')
       break
     case 'deadline':
       score += 15
@@ -64,25 +58,15 @@ export function scoreItem(item: Item, today: string, areas: Area[]): ScoredItem 
     }
   }
 
-  const area = item.areaId ? areas.find((a) => a.id === item.areaId) : undefined
-  if (area && area.weight !== 1) {
-    score *= area.weight
-    reasons.push(
-      area.weight > 1
-        ? `Área ${area.name} (×${round1(area.weight)})`
-        : `Área ${area.name} con menos peso (×${round1(area.weight)})`
-    )
-  }
-
   const atRisk = item.kind === 'promise' && (overdue || mustStart || (daysToDue !== null && daysToDue <= 1))
 
   return { item, score: Math.round(score * 10) / 10, reasons, atRisk, daysToDue }
 }
 
-export function rankItems(items: Item[], today: string, areas: Area[]): ScoredItem[] {
+export function rankItems(items: Item[], today: string): ScoredItem[] {
   return items
     .filter((i) => i.status === 'active' && i.kind !== 'decision')
-    .map((i) => scoreItem(i, today, areas))
+    .map((i) => scoreItem(i, today))
     .sort((a, b) => b.score - a.score || (a.daysToDue ?? 9999) - (b.daysToDue ?? 9999))
 }
 
@@ -93,8 +77,4 @@ export function letGoCandidates(ranked: ScoredItem[], max = 3): ScoredItem[] {
     .filter((s) => s.item.kind !== 'promise' && (s.daysToDue === null || s.daysToDue > 3))
     .slice(-max)
     .reverse()
-}
-
-function round1(n: number): string {
-  return (Math.round(n * 10) / 10).toString().replace('.', ',')
 }

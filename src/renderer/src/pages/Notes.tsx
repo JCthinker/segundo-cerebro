@@ -1,7 +1,7 @@
 import { setScreenDetail } from "../screen";
 import { ReviewNote } from "../components/ReviewNote";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { AiStatus, Area, Item, Note } from "@shared/types";
+import type { AiStatus, Item, Note } from "@shared/types";
 import { KIND_LABEL } from "@shared/types";
 import { deleteNoteQuestion } from "@shared/notes";
 import { call, useAction, useData } from "../api";
@@ -337,7 +337,6 @@ function NoteView({
     [{}],
     ["items"],
   );
-  const { data: areas = [] } = useData<Area[]>("areas.list", [], ["areas"]);
   const detected = allItems.filter(
     (i) => i.sourceRef === id && i.status !== "dismissed",
   );
@@ -482,13 +481,7 @@ function NoteView({
               >
                 {i.title}
               </button>
-              <Pill>
-                {KIND_LABEL[i.kind]}
-                {i.person ? ` · ${i.person}` : ""}
-              </Pill>
-              {i.areaId ? (
-                <Pill>{areas.find((a) => a.id === i.areaId)?.name}</Pill>
-              ) : null}
+              <Pill>{KIND_LABEL[i.kind]}</Pill>
               <DuePill item={i} />
               {i.status === "proposed" ? (
                 <>

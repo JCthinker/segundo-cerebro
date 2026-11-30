@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { AiStatus, Area, Settings as S } from '@shared/types'
+import type { AiStatus, Settings as S } from '@shared/types'
 import { MODEL_OPTIONS } from '@shared/models'
 import { call, useAction, useData } from '../api'
 import { useUpdateStatus } from '../components/UpdateBanner'
@@ -7,7 +7,6 @@ import { Button, Card, ErrorNote, Field, Icon, inputBase, inputCls, PageHeader, 
 
 export function Settings({ ai, onAi }: { ai: AiStatus | null; onAi: (s: AiStatus) => void }) {
   const { data: s, reload } = useData<S & { shortcut: string | null }>('settings.get', [], ['settings'])
-  const { data: areas = [] } = useData<Area[]>('areas.list', [], ['areas'])
   const [apiKey, setApiKey] = useState('')
 
   const update = useAction(async (patch: Partial<S> & { apiKey?: string | null }) => {
@@ -18,7 +17,6 @@ export function Settings({ ai, onAi }: { ai: AiStatus | null; onAi: (s: AiStatus
   const demo = useAction(() => call('demo.load'))
   const upd = useUpdateStatus()
   const checkUpd = useAction(() => call('update.check'))
-  const [newArea, setNewArea] = useState('')
 
   if (!s) return null
   return (
@@ -107,44 +105,6 @@ export function Settings({ ai, onAi }: { ai: AiStatus | null; onAi: (s: AiStatus
           </select>
         </Field>
       </Card>
-
-      {/* Las áreas ya casi no se usan: ahora manda el flujo de producto. Quedan plegadas por si acaso. */}
-      <details className="mt-6">
-        <summary className="cursor-pointer text-[12.5px] text-faint hover:text-ink">Avanzado: áreas y su peso</summary>
-      <Card className="mt-2 p-4">
-        <p className="mb-3 text-[12.5px] text-muted">El peso multiplica la prioridad: 1,5 sube un 50 % lo de esa área; 0,5 lo baja a la mitad.</p>
-        {areas.map((a) => (
-          <div key={a.id} className="flex items-center gap-3 py-1.5">
-            <input className={`${inputCls} flex-1`} defaultValue={a.name} onBlur={(e) => e.target.value.trim() && e.target.value !== a.name && call('areas.upsert', { ...a, name: e.target.value.trim() })} />
-            <input
-              type="range"
-              min={0.5}
-              max={2}
-              step={0.1}
-              defaultValue={a.weight}
-              onChange={(e) => call('areas.upsert', { ...a, weight: Math.round(Number(e.target.value) * 10) / 10 })}
-              className="w-36"
-            />
-            <span className="w-10 text-right text-[13px] tabular-nums">×{a.weight.toFixed(1).replace('.', ',')}</span>
-            <Button size="sm" variant="ghost" onClick={() => call('areas.delete', a.id)} aria-label={`Quitar ${a.name}`}>
-              <Icon name="trash" />
-            </Button>
-          </div>
-        ))}
-        <div className="mt-2 flex gap-2">
-          <input className={inputCls} value={newArea} onChange={(e) => setNewArea(e.target.value)} placeholder="Nueva área (Salud, Cliente Y…)" />
-          <Button
-            disabled={!newArea.trim()}
-            onClick={async () => {
-              await call('areas.upsert', { name: newArea.trim(), weight: 1 })
-              setNewArea('')
-            }}
-          >
-            Añadir
-          </Button>
-        </div>
-      </Card>
-      </details>
 
       <SectionLabel>Actualizaciones</SectionLabel>
       <Card className="space-y-3 p-4 text-[13px]">
