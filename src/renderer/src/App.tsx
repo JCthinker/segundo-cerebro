@@ -54,6 +54,8 @@ export function App() {
   }
   const [editing, setEditing] = useState<{ item: Item | null; defaults?: Partial<Item> } | null>(null)
   const [sheet, setSheet] = useState<string | null>(null)
+  // Al abrir la nota de origen de una tarea: a dónde volver después.
+  const [back, setBack] = useState<{ page: Page; param: string | null; item: Item; reopen: boolean } | null>(null)
   // Para que Claude sepa qué estás mirando cuando le hablas.
   useEffect(() => {
     setScreenPage(SCREEN_LABEL[page] ?? page)
@@ -75,6 +77,8 @@ export function App() {
   }, [settings?.onboarded, ai])
 
   const go = useCallback((p: Page, prm?: string) => {
+    setEditing(null) // si estabas en la ficha de una tarea (p. ej. al abrir su nota), se cierra
+    setBack(null)
     // Mi flujo vive ahora dentro de Notas, como una página fija.
     if (p === 'workflow') {
       setPage('notes')
@@ -105,7 +109,17 @@ export function App() {
       })
     },
     editItem: (item: Item | null, defaults?: Partial<Item>) => setEditing({ item, defaults }),
-    openInitiative: (key: string) => setSheet(key)
+    openInitiative: (key: string) => setSheet(key),
+    openSourceNote: (item: Item, noteId: string) => {
+      const from = { page, param, item, reopen: editing?.item?.id === item.id }
+      go('notes', noteId)
+      setBack(from)
+    }
+  }
+  const goBack = () => {
+    if (!back) return
+    go(back.page, back.param ?? undefined)
+    if (back.reopen) setEditing({ item: back.item })
   }
 
   return (
@@ -151,6 +165,13 @@ export function App() {
 
         <main className="min-w-0 flex-1 overflow-y-auto">
           <UpdateBanner />
+          {back && page === 'notes' ? (
+            <div className="flex items-center gap-2 border-b border-line bg-panel px-8 py-2 text-[13px]">
+              <button className="font-medium text-clay hover:underline" onClick={goBack}>
+                ← Volver a la tarea «{back.item.title}»
+              </button>
+            </div>
+          ) : null}
           {ai && !ai.ok && page !== 'settings' ? (
             <div className="flex items-center gap-2 border-b border-line bg-warning-bg px-8 py-2 text-[12.5px] text-warning">
               <Icon name="sparkles" />

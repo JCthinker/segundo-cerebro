@@ -5,6 +5,7 @@ import { handleRpc, isAllowedRequest, type RpcTool } from '../shared/mcp-rpc'
 import { currentFlow, hideCurrentFlow } from './flow-now'
 import { itemPatchFromClaude } from '../shared/item-status'
 import { KIND_LABEL, type Item, type ItemStatus } from '../shared/types'
+import { findSameOpen, KIND_CHOICES, newItemFromClaude } from '../shared/claude-desktop'
 
 /** Puerto fijo para que Claude sepa dónde encontrar la app. En pruebas se puede cambiar con CEREBRO_MCP_PORT. */
 export const CLAUDE_LINK_PORT = Number(process.env.CEREBRO_MCP_PORT) || 47821
@@ -114,6 +115,54 @@ function tools(): RpcTool[] {
       }
     },
     {
+      name: 'crear_tarea',
+      description:
+        'Apunta una tarea nueva en Segundo Cerebro, por ejemplo una conclusión de esta conversación. Entra como propuesta: el usuario la ve en su dashboard y la acepta o descarta. Si ya hay una igual abierta, no la duplica: añádele una nota con anotar_en_tarea.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          titulo: { type: 'string', description: 'Acción concreta y corta: «Enviar a Ana el informe trimestral»' },
+          tipo: { type: 'string', enum: KIND_CHOICES, description: 'Por defecto «tarea». «encargo»: algo que prometió a alguien; «entrega»: con fecha límite; «decisión»: algo que hay que decidir.' },
+          fecha: { type: 'string', description: 'Fecha límite, AAAA-MM-DD, si la hay' },
+          contexto: { type: 'string', description: 'Una o dos frases: qué se habló y qué hay que hacer' },
+          origen: { type: 'string', description: 'Frase de la conversación de la que sale, si ayuda a recordarla' }
+        },
+        required: ['titulo']
+      },
+      run: (a) => {
+        const data = newItemFromClaude(a)
+        const same = findSameOpen(data.title, db.listItems({ status: ['proposed', 'active'] }))
+        if (same) return { yaExistia: summary(same), consejo: 'Usa anotar_en_tarea para añadirle lo nuevo' }
+        const item = db.createItem(data)
+        dataChanged('items')
+        return { creada: summary(item) }
+      }
+    },
+    {
+      name: 'anotar_en_tarea',
+      description: 'Añade una nota a una tarea que ya existe: qué se ha hablado, qué se ha decidido, qué falta.',
+      inputSchema: { type: 'object', properties: { id: { type: 'string' }, texto: { type: 'string' } }, required: ['id', 'texto'] },
+      run: (a) => {
+        const item = db.getItem(String(a.id))
+        if (!item) throw new Error('No existe esa tarea')
+        if (!db.addItemNote(item.id, String(a.texto ?? ''))) throw new Error('La nota está vacía')
+        dataChanged('items')
+        return { anotada: item.title }
+      }
+    },
+    {
+      name: 'completar_tarea',
+      description: 'Marca una tarea como hecha.',
+      inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+      run: (a) => {
+        const item = db.getItem(String(a.id))
+        if (!item) throw new Error('No existe esa tarea')
+        db.updateItem(item.id, { status: 'done' })
+        dataChanged('items')
+        return { hecha: item.title }
+      }
+    },
+    {
       name: 'borrar_tarea',
       description: 'Borra una tarea de la app para siempre (con sus notas). Confirma antes con el usuario cuál es.',
       inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
@@ -128,7 +177,7 @@ function tools(): RpcTool[] {
   ]
 }
 
-/** Mientras la app está abierta, Claude puede consultar, aceptar, descartar y borrar tareas en http://127.0.0.1:47821/mcp. */
+/** Mientras la app está abierta, Claude puede consultar, crear, anotar, aceptar, descartar y borrar tareas en http://127.0.0.1:47821/mcp. */
 export function startClaudeLink(): void {
   const port = CLAUDE_LINK_PORT
   const server = createServer((req, res) => {

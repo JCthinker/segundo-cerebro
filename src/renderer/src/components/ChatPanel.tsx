@@ -9,6 +9,7 @@ import { imageFiles, toDataUrl } from '../images'
 import { call, useAction, useEvent } from '../api'
 import { inlineApprovalRuns, ToolInput, toolAction } from './ApprovalHost'
 import { Markdown } from './Markdown'
+import { SourceLine } from './ItemRow'
 import { Button, ErrorNote, Icon, Pill, Spinner, textareaCls } from './ui'
 
 /** Lo que hace la app por dentro, en palabras normales. */
@@ -395,7 +396,7 @@ function Steps({ lines }: { lines: Line[] }) {
 /** El contexto de la tarea, grande y legible: es lo que Claude va a usar. */
 function Context({ item }: { item: Item }) {
   const today = toDay(new Date())
-  const facts = [item.dueDate ? `Vence ${dueLabel(today, item.dueDate)}` : null, item.sourceTool ? `De ${item.sourceTool}` : null].filter(Boolean)
+  const facts = [item.dueDate ? `Vence ${dueLabel(today, item.dueDate)}` : null, !item.sourceRef && item.sourceTool ? `De ${item.sourceTool}` : null].filter(Boolean)
   return (
     <div className="rounded-xl border border-line bg-panel p-4">
       <div className="mb-1.5 text-[12px] font-medium text-muted">Contexto</div>
@@ -406,6 +407,11 @@ function Context({ item }: { item: Item }) {
       )}
       {item.sourceSnippet ? <blockquote className="mt-3 border-l-2 border-line-strong pl-3 text-[13.5px] text-muted italic">«{item.sourceSnippet}»</blockquote> : null}
       {facts.length ? <div className="mt-3 text-[12.5px] text-faint">{facts.join(' · ')}</div> : null}
+      {item.sourceRef ? (
+        <div className="mt-2">
+          <SourceLine item={{ ...item, sourceSnippet: null }} full />
+        </div>
+      ) : null}
     </div>
   )
 }

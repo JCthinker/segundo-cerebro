@@ -1,4 +1,4 @@
-import type { Item, ItemTag, ScoredItem } from '@shared/types'
+import type { Item, ItemTag, Note, ScoredItem } from '@shared/types'
 import { formatRelative } from '@shared/dates'
 import { toolFromRef } from '@shared/dedupe'
 import { isNewFromClaude, itemTag, TAG_LABEL } from '@shared/tags'
@@ -38,8 +38,22 @@ export function TagLabel({ tag }: { tag: ItemTag }) {
   return <Pill tone={tag === 'producto' ? 'clay' : 'info'}>{TAG_LABEL[tag]}</Pill>
 }
 
-export function SourceLine({ item, full }: { item: Item; full?: boolean }) {
-  const { go } = useNav()
+/** Nombre de la nota de origen (o null si ya no existe). */
+function useNoteTitle(id: string | null): string | null | undefined {
+  const { data: notes } = useData<Note[]>('notes.list', [], ['notes'])
+  if (!id || !notes) return undefined
+  const n = notes.find((x) => x.id === id)
+  return n ? n.title.trim() || 'Sin título' : null
+}
+
+/**
+ * De dónde sale la tarea, con un enlace para abrir el original:
+ * la nota dentro de la app, o la web (Slack, Gmail, Jira…) en el navegador.
+ * `brief`: solo el enlace, sin la frase (para las filas del dashboard).
+ */
+export function SourceLine({ item, full, brief }: { item: Item; full?: boolean; brief?: boolean }) {
+  const { openSourceNote } = useNav()
+  const noteTitle = useNoteTitle(item.sourceType === 'note' ? item.sourceRef : null)
   if (!item.sourceSnippet && !item.sourceRef) return null
   const label: Record<Item['sourceType'], string> = {
     note: 'Nota', capture: 'Captura', calendar: 'Calendario', file: 'Archivo', transcript: 'Acta', mcp: '', manual: 'Manual'
@@ -49,22 +63,31 @@ export function SourceLine({ item, full }: { item: Item; full?: boolean }) {
   const name = item.sourceType === 'mcp' ? item.sourceTool || toolFromRef(item.sourceRef) : label[item.sourceType]
   const isUrl = !!item.sourceRef && /^https?:\/\//.test(item.sourceRef)
   const plainRef = item.sourceRef && !isUrl && item.sourceType !== 'note' && item.sourceRef !== name ? item.sourceRef : null
+  const link = 'font-medium text-clay hover:underline'
   const parts: React.ReactNode[] = []
   if (item.sourceType === 'note' && item.sourceRef) {
     parts.push(
-      <button key="n" className="hover:text-ink hover:underline" onClick={() => go('notes', item.sourceRef!)}>
-        {name}
-      </button>
+      noteTitle === null ? (
+        <span key="n">Nota (ya no existe)</span>
+      ) : (
+        <button key="n" className={link} title="Abrir la nota" onClick={() => openSourceNote(item, item.sourceRef!)}>
+          Ver la nota{noteTitle ? ` «${noteTitle}»` : ''} →
+        </button>
+      )
     )
   } else if (isUrl) {
     parts.push(
-      <button key="u" className="hover:text-ink hover:underline" onClick={() => call('shell.open', item.sourceRef)}>
-        {name ? `${name} ↗` : 'Ver el original ↗'}
+      <button key="u" className={link} title={item.sourceRef!} onClick={() => call('shell.open', item.sourceRef)}>
+        {name ? `Ver en ${name} ↗` : 'Ver el original ↗'}
       </button>
     )
   } else if (name || plainRef) {
     parts.push(<span key="t">{[name, plainRef ? `«${plainRef}»` : null].filter(Boolean).join(' ')}</span>)
   }
+  if (brief && (item.sourceType === 'note' || isUrl)) {
+    return <div className="mt-0.5 truncate text-[12px] text-faint">{parts}</div>
+  }
+  if (brief) return null
   if (item.sourceSnippet) parts.push(<span key="s">{parts.length ? ' · ' : ''}«{item.sourceSnippet}»</span>)
   if (!parts.length) return null
   return <div className={`mt-0.5 text-[12px] text-faint ${full ? 'whitespace-pre-wrap break-words' : 'truncate'}`}>{parts}</div>
@@ -119,7 +142,7 @@ export function ItemRow({
         </button>
         {item.context ? <div className={`text-[12.5px] leading-snug text-muted ${compact ? 'line-clamp-2' : ''}`}>{item.context}</div> : null}
         {reasons ? <div className="text-[12.5px] text-muted">{reasons}</div> : null}
-        {!compact ? <SourceLine item={item} /> : null}
+        <SourceLine item={item} brief={compact} />
         {item.targetKey ? <TargetPicker item={item} onAdd={() => resolve(item, contextGoal(item))} /> : null}
         <RowActions
           onResolve={item.targetKey ? undefined : () => resolve(item)}

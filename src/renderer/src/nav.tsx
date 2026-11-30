@@ -16,6 +16,8 @@ export interface Nav {
   editItem: (item: Item | null, defaults?: Partial<Item>) => void
   /** Abre la ficha de una iniciativa de ROAD. */
   openInitiative: (key: string) => void
+  /** Abre la nota de la que sale una tarea, con un botón para volver a la tarea. */
+  openSourceNote: (item: Item, noteId: string) => void
 }
 
 export const NavContext = createContext<Nav>(null as unknown as Nav)
