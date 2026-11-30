@@ -67,7 +67,7 @@ function tools(): RpcTool[] {
     },
     {
       name: 'quitar_aviso',
-      description: 'Quita avisos del flujo de producto del dashboard. como: "no_hace_falta" (dos semanas; la app aprende el motivo), "ahora_no" (hasta mañana) o "hecho".',
+      description: 'Quita avisos del flujo de producto del dashboard. como: "no_hace_falta" (no vuelve salvo que la iniciativa cambie de fase en Jira; la app aprende el motivo), "ahora_no" (hasta mañana) o "hecho".',
       inputSchema: {
         type: 'object',
         properties: {

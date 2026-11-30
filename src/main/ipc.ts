@@ -22,7 +22,7 @@ import { appendToSection, suggestRules } from './agent/suggest-rules'
 import { capture, connectorEventsSourceId, importFile, importTranscript, isCalendarConnector, syncConnectorCalendars, syncIcs, syncMcpSource } from './sources'
 import { shortcutLabel } from './shortcut'
 import { checkForUpdate, installNow, updateStatus } from './updater'
-import { currentFlow } from './flow-now'
+import { currentFlow, hideCurrentFlow } from './flow-now'
 import { MEETING_LABEL, meetingType, prepFromJira } from '@shared/meetings'
 import { lastNewsAt, newsRunning, retargetItem, reviewNews } from './novedades'
 import { currentMeasures, planMeasurements, recordMeasure, setMeasureDate } from './measure'
@@ -187,7 +187,7 @@ const api: Record<string, (...args: any[]) => unknown> = {
     return true
   },
   'flow.hide': (key: string, how: 'later' | 'notNeeded' | 'done', title: string) => {
-    hideFlow(key, how, title)
+    if (!hideCurrentFlow(key, how)) hideFlow(key, how, title)
     dataChanged('brief')
     return true
   },

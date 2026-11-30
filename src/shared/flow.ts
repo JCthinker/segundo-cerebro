@@ -15,6 +15,8 @@ export interface FlowAction {
   /** Clave de Jira relacionada (ROAD-142), si la hay. */
   ref: string | null
   url: string | null
+  /** En qué fase está en Jira lo que lo provoca. Si cambia de fase, lo que dijo «No hace falta» vuelve a salir. */
+  state?: string | null
 }
 
 export interface FlowEvent {
@@ -45,23 +47,23 @@ export function flowSignals(
   const planning = nextMeeting(events, /sprint\s*planning|planning/i, now)
   const grooming = nextMeeting(events, /grooming|refinement|refinamiento/i, now)
   const out: FlowAction[] = []
-  const add = (kind: FlowKind, title: string, why: string, ref: string | null = null, url: string | null = null) =>
-    out.push({ key: flowKey(kind, ref, title), title, why, kind, ref, url })
+  const add = (kind: FlowKind, title: string, why: string, ref: string | null = null, url: string | null = null, state: string | null = null) =>
+    out.push({ key: flowKey(kind, ref, title), title, why, kind, ref, url, state })
   const beforePlanning = planning ? ` La sprint planning es el ${fmtDay(planning.start)}.` : ''
 
   // 1. Lo que bloquea la próxima sprint planning.
   for (const c of [...col('dev'), ...col('wip')]) {
     for (const w of c.warnings) {
-      if (w.text === 'Sin tareas FP') add('tasks', `Crear las tareas FP de «${c.title}»`, `Está en ${c.status} y no tiene tareas en FP.${beforePlanning}`, c.key, c.url)
-      else if (/FP sin preparar/.test(w.text)) add('tasks', `Describir y estimar las FP de «${c.title}»`, `${w.text}: tienen que estar creadas, descritas y estimadas.${beforePlanning}`, c.key, c.url)
-      else if (w.text === 'Sin épica') add('epic', `Crear la épica de «${c.title}»`, 'Cada iniciativa en Ready to dev necesita su épica en FP con las mismas tareas.', c.key, c.url)
-      else if (w.text === 'La épica no cuadra') add('epic', `Igualar la épica de «${c.title}» con sus tareas`, 'La épica de FP no tiene exactamente las mismas tareas que la iniciativa.', c.key, c.url)
+      if (w.text === 'Sin tareas FP') add('tasks', `Crear las tareas FP de «${c.title}»`, `Está en ${c.status} y no tiene tareas en FP.${beforePlanning}`, c.key, c.url, c.status)
+      else if (/FP sin preparar/.test(w.text)) add('tasks', `Describir y estimar las FP de «${c.title}»`, `${w.text}: tienen que estar creadas, descritas y estimadas.${beforePlanning}`, c.key, c.url, c.status)
+      else if (w.text === 'Sin épica') add('epic', `Crear la épica de «${c.title}»`, 'Cada iniciativa en Ready to dev necesita su épica en FP con las mismas tareas.', c.key, c.url, c.status)
+      else if (w.text === 'La épica no cuadra') add('epic', `Igualar la épica de «${c.title}» con sus tareas`, 'La épica de FP no tiene exactamente las mismas tareas que la iniciativa.', c.key, c.url, c.status)
     }
   }
 
   // 2. Discovery sin desarrollador.
   for (const c of col('discovery')) {
-    if (!c.developers.length) add('discovery', `Conseguir un desarrollador para el discovery de «${c.title}»`, 'Sin desarrollador no hay discovery.', c.key, c.url)
+    if (!c.developers.length) add('discovery', `Conseguir un desarrollador para el discovery de «${c.title}»`, 'Sin desarrollador no hay discovery.', c.key, c.url, c.status)
   }
 
   // 3. Que no se seque el flujo.
@@ -79,9 +81,40 @@ export function flowSignals(
   return out
 }
 
-/** Oculta lo marcado como «Ahora no» (hasta mañana) o «No hace falta» (dos semanas). */
+const FOREVER = 'siempre|'
+
+/** Cómo se guarda «No hace falta» para siempre: mientras siga en la misma fase de Jira. */
+export function hiddenForever(state: string | null | undefined): string {
+  return FOREVER + (state ?? '')
+}
+
+function isHidden(a: Pick<FlowAction, 'state'>, v: string | undefined, today: string): boolean {
+  if (!v) return false
+  if (v.startsWith(FOREVER)) return v === hiddenForever(a.state)
+  return v > today
+}
+
+/**
+ * Oculta lo marcado. «Ahora no» y «Hecho» llevan fecha; «No hace falta» es para siempre,
+ * salvo que lo que lo provoca cambie de fase en Jira.
+ */
 export function visibleFlow(actions: FlowAction[], hidden: Record<string, string>, today: string): FlowAction[] {
-  return actions.filter((a) => !(hidden[a.key] && hidden[a.key] > today))
+  return actions.filter((a) => !isHidden(a, hidden[a.key], today))
+}
+
+/**
+ * Limpia lo oculto que ya no aplica: fechas pasadas, y los «No hace falta» cuyo aviso ya no sale
+ * (se arregló en Jira) o cambió de fase. Así, si el problema vuelve más adelante, vuelve a avisar.
+ */
+export function pruneHidden(hidden: Record<string, string>, signals: FlowAction[], today: string): Record<string, string> {
+  const byKey = new Map(signals.map((s) => [s.key, s]))
+  return Object.fromEntries(
+    Object.entries(hidden).filter(([k, v]) => {
+      if (!v.startsWith(FOREVER)) return v > today
+      const s = byKey.get(k)
+      return !!s && v === hiddenForever(s.state)
+    })
+  )
 }
 
 /**

@@ -29,16 +29,18 @@ describe('lo que Claude aprende', () => {
     expect(lessonsSinceSuggest()).toBe(0)
   })
 
-  it('«No hace falta» oculta dos semanas y lo apunta', () => {
+  it('«No hace falta» oculta para siempre en esa fase y lo apunta', () => {
     const before = listLessons().length
-    hideFlow('tasks:ROAD-1', 'notNeeded', 'Crear las tareas')
-    expect(Object.keys(hiddenFlow())).toEqual(['tasks:ROAD-1'])
+    hideFlow('tasks:ROAD-1', 'notNeeded', 'Crear las tareas', undefined, 'Ready to dev')
+    expect(hiddenFlow()).toEqual({ 'tasks:ROAD-1': 'siempre|Ready to dev' })
     expect(listLessons().length).toBe(before + 1)
   })
 
   it('si Claude lo quita con un motivo, el motivo queda aprendido', () => {
     hideFlow('ai:revisar-okr', 'notNeeded', 'Revisar los OKR', 'eso lo lleva dirección')
     expect(listLessons().at(-1)!.text).toBe('Dijo que no hacía falta: «Revisar los OKR». Motivo: eso lo lleva dirección')
+    // Las propuestas de Claude no se repiten igual: con dos semanas basta.
+    expect(hiddenFlow()['ai:revisar-okr']).toMatch(/^\d{4}-\d{2}-\d{2}$/)
   })
 })
 

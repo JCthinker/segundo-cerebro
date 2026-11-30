@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyAliases, boardList, buildBoard, DEFAULT_PREFS, groupBoard, hiddenColumns, matches, withPositions, nextQuarter, quarterOf, readAgo, stageOf, taskReady, warningsFor, type JiraInitiative, type JiraSnapshot, type JiraTask } from '../src/shared/jira'
+import { applyAliases, linkEpicTasks, boardList, buildBoard, DEFAULT_PREFS, groupBoard, hiddenColumns, matches, withPositions, nextQuarter, quarterOf, readAgo, stageOf, taskReady, warningsFor, type JiraInitiative, type JiraSnapshot, type JiraTask } from '../src/shared/jira'
 
 const ini = (p: Partial<JiraInitiative>): JiraInitiative => ({
   key: 'ROAD-1', title: 'Iniciativa', status: 'Backlog', quarter: null, url: null, developers: [], taskKeys: [], epicKey: null, updated: null, ...p
@@ -168,5 +168,24 @@ describe('columnas según el criterio elegido', () => {
     expect(hiddenColumns(DEFAULT_PREFS, 'stage')).toEqual(['Backlog 3', 'Backlog 2'])
     expect(hiddenColumns(DEFAULT_PREFS, 'status')).toEqual([])
     expect(hiddenColumns({ ...DEFAULT_PREFS, hiddenCols: { status: ['Done'] } }, 'status')).toEqual(['Done'])
+  })
+})
+
+describe('tareas que están dentro de la épica', () => {
+  it('cuenta como tareas de la iniciativa las de su épica, aunque no estén enlazadas', () => {
+    const snap: JiraSnapshot = {
+      at: '2026-11-30T00:00:00Z',
+      initiatives: [ini({ key: 'ROAD-5', status: 'Ready to dev' })],
+      tasks: [task({ key: 'FP-11', epicKey: 'FP-10' }), task({ key: 'FP-12', epicKey: 'FP-10' })],
+      epics: [{ key: 'FP-10', title: 'Épica', url: null, roadKey: 'ROAD-5', taskKeys: ['FP-11'] }]
+    }
+    const i = linkEpicTasks(snap).initiatives[0]
+    expect(i.taskKeys).toEqual(['FP-11', 'FP-12'])
+    expect(i.epicKey).toBe('FP-10')
+    expect(warningsFor(i, linkEpicTasks(snap)).map((w) => w.text)).not.toContain('Sin tareas FP')
+  })
+  it('sin épica no cambia nada', () => {
+    const snap: JiraSnapshot = { at: '', initiatives: [ini({ key: 'ROAD-6', taskKeys: ['FP-1'] })], tasks: [], epics: [] }
+    expect(linkEpicTasks(snap).initiatives[0].taskKeys).toEqual(['FP-1'])
   })
 })

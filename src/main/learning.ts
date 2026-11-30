@@ -1,4 +1,5 @@
 import { addDays, toDay } from '@shared/dates'
+import { hiddenForever } from '@shared/flow'
 import * as db from './db'
 
 /**
@@ -49,13 +50,20 @@ export function hiddenFlow(): Record<string, string> {
   }
 }
 
-/** «Ahora no» la oculta hasta mañana; «No hace falta», dos semanas; «Hecho», tres días. */
-export function hideFlow(key: string, how: 'later' | 'notNeeded' | 'done', title: string, reason?: string): void {
-  const today = toDay(new Date())
-  const until = addDays(today, how === 'later' ? 1 : how === 'done' ? 3 : 14)
-  const map = Object.fromEntries(Object.entries(hiddenFlow()).filter(([, d]) => d > today))
-  map[key] = until
+export function setHiddenFlow(map: Record<string, string>): void {
   db.setSetting(HIDDEN, JSON.stringify(map))
+}
+
+/**
+ * «Ahora no» la oculta hasta mañana; «Hecho», tres días; «No hace falta», para siempre mientras
+ * siga en la misma fase de Jira (state). Las propuestas de Claude («ai:») no se repiten igual, así que
+ * para ellas basta con dos semanas: lo que evita que vuelvan es lo que aprende.
+ */
+export function hideFlow(key: string, how: 'later' | 'notNeeded' | 'done', title: string, reason?: string, state?: string | null): void {
+  const today = toDay(new Date())
+  const map = Object.fromEntries(Object.entries(hiddenFlow()).filter(([, d]) => d > today))
+  map[key] = how === 'notNeeded' && !key.startsWith('ai:') ? hiddenForever(state) : addDays(today, how === 'later' ? 1 : how === 'done' ? 3 : 14)
+  setHiddenFlow(map)
   if (how === 'notNeeded') learn('flujo', `Dijo que no hacía falta: «${title}»${reason?.trim() ? `. Motivo: ${reason.trim()}` : ''}`)
   if (how === 'later') {
     // Aplazar una vez es normal; si lo aplaza varias veces, Claude lo está proponiendo a destiempo.

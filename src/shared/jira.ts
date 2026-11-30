@@ -331,3 +331,24 @@ export function hiddenColumns(p: JiraPrefs, by: GroupBy): string[] {
   }
   return []
 }
+
+/**
+ * Completa las tareas de cada iniciativa con las de su épica de FP: si las tareas están dentro
+ * de la épica que replica la iniciativa, son suyas aunque la lectura de Jira no las enlazara.
+ * Así no avisa de «Sin tareas FP» a una iniciativa que sí las tiene.
+ */
+export function linkEpicTasks(snap: JiraSnapshot): JiraSnapshot {
+  const up = (k: string) => k.toUpperCase()
+  return {
+    ...snap,
+    initiatives: snap.initiatives.map((i) => {
+      const epic = (i.epicKey && snap.epics.find((e) => up(e.key) === up(i.epicKey!))) || snap.epics.find((e) => e.roadKey && up(e.roadKey) === up(i.key))
+      if (!epic) return i
+      const keys = [...i.taskKeys]
+      const seen = new Set(keys.map(up))
+      const fromEpic = [...epic.taskKeys, ...snap.tasks.filter((t) => t.epicKey && up(t.epicKey) === up(epic.key)).map((t) => t.key)]
+      for (const k of fromEpic) if (!seen.has(up(k))) (seen.add(up(k)), keys.push(k))
+      return { ...i, epicKey: i.epicKey ?? epic.key, taskKeys: keys }
+    })
+  }
+}

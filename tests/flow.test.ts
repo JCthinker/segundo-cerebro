@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fallbackWeekly, flowSignals, mergeFlow, nextMeeting } from '../src/shared/flow'
+import { fallbackWeekly, flowSignals, hiddenForever, mergeFlow, nextMeeting, pruneHidden, visibleFlow } from '../src/shared/flow'
 import type { JiraInitiative, JiraSnapshot } from '../src/shared/jira'
 
 const ini = (p: Partial<JiraInitiative>): JiraInitiative => ({
@@ -73,5 +73,24 @@ describe('medir lo lanzado', () => {
     ])
     expect(a.map((x) => x.key)).toEqual(['measure:ROAD-1'])
     expect(a[0].why).toMatch(/Conversión/)
+  })
+})
+
+describe('«No hace falta» para siempre', () => {
+  const a = { key: 'tasks:ROAD-1', title: 'Crear las tareas FP', why: '', kind: 'tasks' as const, ref: 'ROAD-1', url: null, state: 'Ready to dev' }
+  const hidden = { [a.key]: hiddenForever('Ready to dev') }
+  it('no vuelve a salir mientras siga en la misma fase, pasen los días que pasen', () => {
+    expect(visibleFlow([a], hidden, '2027-06-01')).toEqual([])
+  })
+  it('vuelve a salir si la iniciativa cambia de fase', () => {
+    expect(visibleFlow([{ ...a, state: 'In progress' }], hidden, '2026-12-01')).toHaveLength(1)
+    expect(pruneHidden(hidden, [{ ...a, state: 'In progress' }], '2026-12-01')).toEqual({})
+  })
+  it('si se arregla en Jira se olvida, y si vuelve a pasar más adelante avisa', () => {
+    expect(pruneHidden(hidden, [], '2026-12-01')).toEqual({})
+    expect(pruneHidden(hidden, [a], '2026-12-01')).toEqual(hidden)
+  })
+  it('las fechas pasadas se limpian', () => {
+    expect(pruneHidden({ x: '2026-11-30', y: '2026-12-05' }, [], '2026-12-01')).toEqual({ y: '2026-12-05' })
   })
 })

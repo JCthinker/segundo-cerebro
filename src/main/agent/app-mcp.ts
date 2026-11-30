@@ -81,7 +81,7 @@ export function cerebroServer(opts: { allowWrites: boolean; onChange?: () => voi
       ),
       tool(
         'hide_flow',
-        'Quita del dashboard avisos del flujo de producto (los de list_flow). how: "notNeeded" si no tiene sentido (dos semanas, y la app aprende el motivo para no volver a proponerlo), "later" para aplazar a mañana, "done" si ya está hecho.',
+        'Quita del dashboard avisos del flujo de producto (los de list_flow). how: "notNeeded" si no tiene sentido (no vuelve a salir salvo que la iniciativa cambie de fase en Jira; la app aprende el motivo), "later" para aplazar a mañana, "done" si ya está hecho.',
         {
           keys: z.array(z.string()).min(1).describe('Las key de list_flow'),
           how: z.enum(['notNeeded', 'later', 'done']),

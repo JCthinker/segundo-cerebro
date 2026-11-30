@@ -1,4 +1,4 @@
-import { applyAliases, DEFAULT_PREFS, GROUP_OPTIONS, withPositions, type JiraPrefs, type JiraSnapshot } from '@shared/jira'
+import { applyAliases, linkEpicTasks, DEFAULT_PREFS, GROUP_OPTIONS, withPositions, type JiraPrefs, type JiraSnapshot } from '@shared/jira'
 import { isReadOnlyTool } from '@shared/permissions'
 import * as db from './db'
 import { dataChanged } from './events'
@@ -87,7 +87,7 @@ export function getSnapshot(): JiraSnapshot | null {
   const raw = db.getSetting(SNAPSHOT_KEY)
   if (!raw) return null
   try {
-    return applyAliases(JSON.parse(raw) as JiraSnapshot, jiraPrefs().aliases)
+    return applyAliases(linkEpicTasks(JSON.parse(raw) as JiraSnapshot), jiraPrefs().aliases)
   } catch {
     return null
   }
@@ -183,7 +183,7 @@ Tienes que devolver una copia resumida de dos proyectos:
    - "quarter": el valor del campo personalizado llamado Quarter (formato «Q1 - 2027»), o null.
    - "developers": el responsable y cualquier desarrollador asignado o mencionado como participante en los campos del ticket.
    - "kpi": el KPI o métrica que la iniciativa quiere mover, si está en la descripción o en un campo (resúmelo en pocas palabras).
-   - "taskKeys": las tareas de ${fp} relacionadas (por enlaces entre tickets, por su épica o porque las mencionan).
+   - "taskKeys": TODAS las tareas de ${fp} relacionadas con la iniciativa. Mira los enlaces del ticket en las dos direcciones y de cualquier tipo (por ejemplo «Entrega», «is delivered by», «implements», «relates to», «blocks»), sus subtareas e hijos, las tareas que están dentro de su épica de ${fp} y las que la mencionan. Si dudas, inclúyela: es peor decir que no tiene tareas cuando sí las tiene.
 2. Proyecto ${fp} (tareas técnicas y épicas): las que no están terminadas y las terminadas en los últimos 30 días.
    Por ejemplo: project = ${fp} AND (statusCategory != Done OR updated >= -30d)
    - Las épicas (tipo Epic) van en "epics", con la iniciativa de ${road} que replican y las tareas que tienen dentro.
