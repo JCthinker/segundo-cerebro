@@ -4,6 +4,7 @@ import { createSdkMcpServer, tool, type McpServerConfig, type SdkMcpToolDefiniti
 import { z } from 'zod'
 import * as db from '../db'
 import { getSettings } from '../settings'
+import { itemPatchFromClaude } from '../../shared/item-status'
 
 const json = (v: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(v, null, 2) }] })
 
@@ -23,14 +24,14 @@ export function cerebroServer(opts: { allowWrites: boolean; onChange?: () => voi
     }),
     tool(
       'list_items',
-      'Lista promesas, entregas, tareas y decisiones. Por defecto, las activas.',
+      'Lista promesas, entregas, tareas y decisiones. Por defecto, las propuestas (sugeridas por la app, sin aceptar aún) y las activas.',
       {
         status: z.array(z.enum(['proposed', 'active', 'done', 'dismissed', 'renegotiated'])).optional(),
         kind: z.array(z.enum(['promise', 'deadline', 'task', 'decision'])).optional()
       },
       async ({ status, kind }) => {
         return json(
-          db.listItems({ status: status ?? ['active'], kind }).map((i) => ({
+          db.listItems({ status: status ?? ['proposed', 'active'], kind }).map((i) => ({
             id: i.id, kind: i.kind, title: i.title, dueDate: i.dueDate, prepDays: i.prepDays,
             status: i.status, source: i.sourceSnippet
           }))
@@ -72,16 +73,16 @@ export function cerebroServer(opts: { allowWrites: boolean; onChange?: () => voi
       ),
       tool(
         'update_item',
-        'Actualiza un elemento existente: por ejemplo, marcarlo como hecho (status "done") cuando la tarea quede resuelta.',
+        'Actualiza un elemento existente, también las propuestas. status "done": hecho. status "active": aceptar una propuesta. status "dismissed": descartarlo (si el usuario dice que no tiene sentido o que lo quites); pon en reason por qué, en sus palabras, para no volver a proponer algo parecido.',
         {
           id: z.string(),
-          status: z.enum(['active', 'done', 'renegotiated']).optional(),
+          status: z.enum(['active', 'done', 'dismissed', 'renegotiated']).optional(),
+          reason: z.string().optional().describe('Motivo al descartar'),
           dueDate: z.string().nullable().optional(),
           title: z.string().optional()
         },
-        async ({ id, ...patch }) => {
-          const clean = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined))
-          const r = db.updateItem(id, clean)
+        async ({ id, ...a }) => {
+          const r = db.updateItem(id, itemPatchFromClaude(a))
           opts.onChange?.()
           return json(r ? { ok: true } : { error: 'No existe' })
         }
