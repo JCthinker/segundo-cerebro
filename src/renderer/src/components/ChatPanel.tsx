@@ -4,6 +4,8 @@ import type { ActionRun, ApprovalRequest, Item, RunLogEntry } from '@shared/type
 import { serverLabel, serverOf, shortToolName } from '@shared/permissions'
 import { dueLabel } from '@shared/plan'
 import { toDay } from '@shared/dates'
+import { MAX_CHAT_IMAGES, shouldPasteAsImage } from '@shared/paste'
+import { imageFiles, toDataUrl } from '../images'
 import { call, useAction, useEvent } from '../api'
 import { inlineApprovalRuns, ToolInput, toolAction } from './ApprovalHost'
 import { Markdown } from './Markdown'
@@ -65,14 +67,14 @@ const LINE_ICON: Partial<Record<RunLogEntry['type'], { icon: Parameters<typeof I
 
 type Line = { e: RunLogEntry; text: string }
 /** Lo que se ve de la conversación: tus mensajes, lo que dice Claude y, entre medias, lo que va haciendo. */
-type Block = { kind: 'user'; text: string } | { kind: 'claude'; text: string } | { kind: 'steps'; lines: Line[] } | { kind: 'error'; text: string }
+type Block = { kind: 'user'; text: string; images?: string[] } | { kind: 'claude'; text: string } | { kind: 'steps'; lines: Line[] } | { kind: 'error'; text: string }
 
 function blocks(run: ActionRun): Block[] {
   const out: Block[] = []
   let saidSinceUser = false
   for (const e of run.log) {
     if (e.type === 'user') {
-      out.push({ kind: 'user', text: e.text })
+      out.push({ kind: 'user', text: e.text, images: e.images })
       saidSinceUser = false
     } else if (e.type === 'text') {
       out.push({ kind: 'claude', text: e.text })
@@ -118,6 +120,13 @@ export function ChatPanel({
 }) {
   const [text, setText] = useState(initialGoal ?? '')
   const [draftsOnly, setDraftsOnly] = useState(false)
+  /** Imágenes pegadas que se mandarán con el próximo mensaje. */
+  const [images, setImages] = useState<string[]>([])
+  const addImages = async (files: File[]) => {
+    const urls = await Promise.all(files.map(toDataUrl))
+    setImages((cur) => [...cur, ...urls].slice(0, MAX_CHAT_IMAGES))
+    input.current?.focus()
+  }
   const [run, setRun] = useState<ActionRun | null>(initialRun ?? null)
   const [approvals, setApprovals] = useState<ApprovalRequest[]>([])
   const bottom = useRef<HTMLDivElement>(null)
@@ -152,10 +161,15 @@ export function ChatPanel({
 
   const send = useAction(async (typed?: string) => {
     const said = (typed ?? text).trim()
-    if (!said && !(item && !run)) return
-    if (typed === undefined) setText('')
-    if (!run) setRun(await call<ActionRun>('chat.start', item?.id ?? null, said, draftsOnly, describeScreen()))
-    else await call('chat.send', run.id, said, draftsOnly, describeScreen())
+    // Lo que llega desde fuera (la caja del dashboard) va sin las imágenes pegadas aquí.
+    const pics = typed === undefined ? images : []
+    if (!said && !pics.length && !(item && !run)) return
+    if (typed === undefined) {
+      setText('')
+      setImages([])
+    }
+    if (!run) setRun(await call<ActionRun>('chat.start', item?.id ?? null, said, draftsOnly, describeScreen(), pics))
+    else await call('chat.send', run.id, said, draftsOnly, describeScreen(), pics)
     input.current?.focus()
   })
   // Lo que llega desde fuera se envía tal cual, como si lo hubieras escrito aquí.
@@ -206,7 +220,16 @@ export function ChatPanel({
           {lines.map((b, i) =>
             b.kind === 'user' ? (
               <div key={i} className="flex justify-end">
-                <div className="max-w-[80%] rounded-2xl rounded-br-md bg-hover px-4 py-2.5 text-[14px] whitespace-pre-wrap">{b.text}</div>
+                <div className="max-w-[80%] space-y-2 rounded-2xl rounded-br-md bg-hover px-4 py-2.5 text-[14px] whitespace-pre-wrap">
+                  {b.images?.length ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {b.images.map((src, j) => (
+                        <img key={j} src={src} alt="Imagen pegada" className="max-h-48 max-w-full rounded-lg" />
+                      ))}
+                    </div>
+                  ) : null}
+                  {b.text ? <div>{b.text}</div> : null}
+                </div>
               </div>
             ) : b.kind === 'claude' ? (
               <div key={i} className="font-voice text-[14.5px] leading-relaxed">
@@ -260,6 +283,22 @@ export function ChatPanel({
         ) : null}
 
         <ErrorNote>{send.error}</ErrorNote>
+        {images.length ? (
+          <div className="mt-1 flex flex-wrap gap-2">
+            {images.map((src, i) => (
+              <div key={i} className="relative">
+                <img src={src} alt="Imagen pegada" className="h-16 w-16 rounded-lg border border-line object-cover" />
+                <button
+                  className="absolute -top-1.5 -right-1.5 rounded-full border border-line bg-raised p-0.5 text-muted hover:text-ink"
+                  onClick={() => setImages((cur) => cur.filter((_, j) => j !== i))}
+                  title="Quitar imagen"
+                >
+                  <Icon name="x" className="h-3 w-3" />
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : null}
         <textarea
           ref={input}
           autoFocus
@@ -267,6 +306,18 @@ export function ChatPanel({
           className={`${textareaCls} mt-1 text-[14px]`}
           value={text}
           onChange={(e) => setText(e.target.value)}
+          onPaste={(e) => {
+            const files = imageFiles(e.clipboardData.files)
+            if (!shouldPasteAsImage(files.map((f) => ({ mime: f.type })), e.clipboardData.getData('text/plain'))) return
+            e.preventDefault()
+            void addImages(files)
+          }}
+          onDrop={(e) => {
+            const files = imageFiles(e.dataTransfer.files)
+            if (!files.length) return
+            e.preventDefault()
+            void addImages(files)
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault()
@@ -280,7 +331,7 @@ export function ChatPanel({
                 : 'Contéstale o pídele algo más…'
               : item
                 ? 'Cuéntale cómo quieres que lo haga, o pulsa Intro para que lo resuelva…'
-                : 'Pídele algo, cuéntale algo o pregúntale…'
+                : 'Pídele algo, cuéntale algo o pregúntale… (puedes pegar imágenes)'
           }
         />
         <div className="mt-2 flex items-center gap-2">
@@ -294,7 +345,7 @@ export function ChatPanel({
                 Detener
               </Button>
             ) : null}
-            <Button variant="claude" busy={send.busy} disabled={!text.trim() && !(item && !run)} onClick={() => send.run()}>
+            <Button variant="claude" busy={send.busy} disabled={!text.trim() && !images.length && !(item && !run)} onClick={() => send.run()}>
               <Icon name="arrow" /> Enviar
             </Button>
           </div>

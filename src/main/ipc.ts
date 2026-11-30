@@ -388,8 +388,8 @@ const api: Record<string, (...args: any[]) => unknown> = {
   },
 
   // resolver y preguntar
-  'chat.start': (itemId: string | null, text: string, drafts: boolean, where?: string) => chatStart(itemId, text, drafts, where),
-  'chat.send': (runId: string, text: string, drafts: boolean, where?: string) => chatSend(runId, text, drafts, where),
+  'chat.start': (itemId: string | null, text: string, drafts: boolean, where?: string, images?: unknown) => chatStart(itemId, text, drafts, where, images),
+  'chat.send': (runId: string, text: string, drafts: boolean, where?: string, images?: unknown) => chatSend(runId, text, drafts, where, images),
   'chat.stop': (runId: string) => chatStop(runId),
   'chat.close': (runId: string) => chatClose(runId),
   'runs.list': () => db.listRuns(),

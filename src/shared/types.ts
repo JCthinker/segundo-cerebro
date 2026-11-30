@@ -131,6 +131,8 @@ export interface RunLogEntry {
   byUser?: boolean
   /** En «plan»: los pasos que propuso Claude. */
   steps?: string[]
+  /** En «user»: imágenes pegadas en el mensaje (data URL). */
+  images?: string[]
 }
 
 export interface ActionRun {

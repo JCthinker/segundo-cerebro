@@ -7,7 +7,8 @@ import TaskItem from '@tiptap/extension-task-item'
 import Placeholder from '@tiptap/extension-placeholder'
 import Image from '@tiptap/extension-image'
 import { Table, TableRow, TableHeader, TableCell } from '@tiptap/extension-table'
-import { fitSize, shouldPasteAsImage } from '@shared/paste'
+import { shouldPasteAsImage } from '@shared/paste'
+import { imageFiles, toDataUrl } from '../images'
 
 export function NoteEditor({
   noteId,
@@ -64,10 +65,6 @@ export function NoteEditor({
 // El editor activo, para poder insertar la imagen cuando termina de procesarse.
 const editorRef: { current: Editor | null } = { current: null }
 
-function imageFiles(list: FileList | null | undefined): File[] {
-  return Array.from(list ?? []).filter((f) => f.type.startsWith('image/'))
-}
-
 /** Reduce la imagen si es muy grande y la mete en la nota. */
 async function insertImage(editor: Editor | null, file: File, pos?: number): Promise<void> {
   if (!editor) return
@@ -75,17 +72,6 @@ async function insertImage(editor: Editor | null, file: File, pos?: number): Pro
   const chain = editor.chain().focus()
   if (pos !== undefined) chain.insertContentAt(pos, { type: 'image', attrs: { src } }).run()
   else chain.setImage({ src }).run()
-}
-
-async function toDataUrl(file: File): Promise<string> {
-  const bitmap = await createImageBitmap(file)
-  const { width, height } = fitSize(bitmap.width, bitmap.height)
-  const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = height
-  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, width, height)
-  bitmap.close()
-  return canvas.toDataURL('image/webp', 0.85)
 }
 
 function parse(json: string): object | string {

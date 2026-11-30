@@ -3,6 +3,7 @@ import type { ActionRun, RunLogEntry } from '@shared/types'
 import { KIND_LABEL } from '@shared/types'
 import { requestTitle } from '@shared/history'
 import { notesForPrompt } from '@shared/item-notes'
+import { cleanImages } from '@shared/paste'
 import * as db from '../db'
 import { dataChanged, emit } from '../events'
 import { cerebroServer, connectedToolsSummary, userMcpServers } from './app-mcp'
@@ -33,7 +34,7 @@ const ROLE = `Eres el asistente personal del usuario dentro de su app «Segundo 
 interface Session {
   agent: AgentSession | null
   /** Mensajes escritos antes de que la conversación esté lista. */
-  waiting: string[]
+  waiting: { text: string; images: string[] }[]
   drafts: boolean
   /** Mensajes que Claude todavía no ha terminado de contestar. */
   outstanding: number
@@ -70,39 +71,42 @@ function setStatus(runId: string, status: ActionRun['status']): void {
 /** Lo que tiene en pantalla, para que «esto» o «esta iniciativa» se entiendan. No se guarda en el historial. */
 const screenNote = (where?: string) => (where?.trim() ? `\n\n[Pantalla que tiene abierta en la app: ${where.trim()}]` : '')
 
-export function chatStart(itemId: string | null, text: string, drafts: boolean, where?: string): ActionRun {
+export function chatStart(itemId: string | null, text: string, drafts: boolean, where?: string, rawImages?: unknown): ActionRun {
   const item = itemId ? db.getItem(itemId) : null
+  const images = cleanImages(rawImages)
   const said = text.trim()
-  const run = db.createRun(itemId, item ? item.title : requestTitle(said), drafts ? 'drafts' : 'normal')
-  if (said) log(run.id, { at: new Date().toISOString(), type: 'user', text: said })
-  const first = [describeItem(itemId), said ? `Lo que te pide: ${said}` : 'Resuélvelo.'].filter(Boolean).join('\n\n')
-  open(run.id, itemId, first + screenNote(where) + (drafts ? DRAFTS_NOTE : ''), drafts)
+  const run = db.createRun(itemId, item ? item.title : said ? requestTitle(said) : images.length ? 'Imagen para Claude' : requestTitle(said), drafts ? 'drafts' : 'normal')
+  if (said || images.length) log(run.id, { at: new Date().toISOString(), type: 'user', text: said, ...(images.length ? { images } : {}) })
+  const ask = said || (images.length ? 'Mira la imagen que te he pegado.' : '')
+  const first = [describeItem(itemId), ask ? `Lo que te pide: ${ask}` : 'Resuélvelo.'].filter(Boolean).join('\n\n')
+  open(run.id, itemId, first + screenNote(where) + (drafts ? DRAFTS_NOTE : ''), drafts, images)
   dataChanged('runs')
   return db.getRun(run.id)!
 }
 
 /** Le escribe algo más. Si la conversación ya no estaba abierta (p. ej. tras reiniciar), la retoma con lo anterior. */
-export function chatSend(runId: string, text: string, drafts: boolean, where?: string): void {
+export function chatSend(runId: string, text: string, drafts: boolean, where?: string, rawImages?: unknown): void {
+  const images = cleanImages(rawImages)
   const said = text.trim()
   const run = db.getRun(runId)
-  if (!said || !run) return
-  log(runId, { at: new Date().toISOString(), type: 'user', text: said })
-  const msg = said + screenNote(where) + (drafts ? DRAFTS_NOTE : '')
+  if ((!said && !images.length) || !run) return
+  log(runId, { at: new Date().toISOString(), type: 'user', text: said, ...(images.length ? { images } : {}) })
+  const msg = (said || 'Mira la imagen que te he pegado.') + screenNote(where) + (drafts ? DRAFTS_NOTE : '')
   const s = sessions.get(runId)
   if (!s) {
     const before = run.log
       .filter((e) => e.type === 'user' || e.type === 'result')
       .slice(0, -1)
-      .map((e) => `${e.type === 'user' ? 'Usuario' : 'Tú'}: ${e.text}`)
+      .map((e) => `${e.type === 'user' ? 'Usuario' : 'Tú'}: ${e.text}${e.images?.length ? ' [con imagen]' : ''}`)
       .join('\n\n')
-    open(runId, run.itemId, `${describeItem(run.itemId)}\n\nConversación hasta ahora:\n${before}\n\nAhora te dice: ${msg}`, drafts)
+    open(runId, run.itemId, `${describeItem(run.itemId)}\n\nConversación hasta ahora:\n${before}\n\nAhora te dice: ${msg}`, drafts, images)
     return
   }
   s.drafts = drafts
   s.outstanding++
   setStatus(runId, 'running')
-  if (s.agent) s.agent.send(msg)
-  else s.waiting.push(msg)
+  if (s.agent) s.agent.send(msg, images)
+  else s.waiting.push({ text: msg, images })
 }
 
 /** «Detener»: para lo que está haciendo, pero la conversación sigue abierta. */
@@ -122,8 +126,8 @@ export function chatClose(runId: string): void {
   if (s.outstanding) setStatus(runId, 'cancelled')
 }
 
-function open(runId: string, itemId: string | null, firstMessage: string, drafts: boolean): void {
-  const s: Session = { agent: null, waiting: [firstMessage], drafts, outstanding: 1, stopping: false }
+function open(runId: string, itemId: string | null, firstMessage: string, drafts: boolean, images: string[] = []): void {
+  const s: Session = { agent: null, waiting: [{ text: firstMessage, images }], drafts, outstanding: 1, stopping: false }
   sessions.set(runId, s)
   setStatus(runId, 'running')
   const logger = (e: RunLogEntry) => log(runId, e)
@@ -138,7 +142,7 @@ function open(runId: string, itemId: string | null, firstMessage: string, drafts
       })
       if (sessions.get(runId) !== s) return agent.close()
       s.agent = agent
-      for (const m of s.waiting.splice(0)) agent.send(m)
+      for (const m of s.waiting.splice(0)) agent.send(m.text, m.images)
       for await (const msg of agent.q as AsyncIterable<SDKMessage>) handle(runId, s, msg)
     } catch (e) {
       if (sessions.get(runId) !== s) return

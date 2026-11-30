@@ -1,6 +1,7 @@
 import { app } from 'electron'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
+import { messageContent } from '@shared/paste'
 import { query, type CanUseTool, type EffortLevel, type McpServerConfig, type Query, type SDKMessage, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { AiStatus } from '@shared/types'
 import { serverKey } from '@shared/permissions'
@@ -154,8 +155,8 @@ export interface SessionOptions {
 
 export interface AgentSession {
   q: Query
-  /** Le manda un mensaje: si está trabajando, lo lee al terminar el paso en curso. */
-  send(text: string): void
+  /** Le manda un mensaje (con imágenes, si las hay): si está trabajando, lo lee al terminar el paso en curso. */
+  send(text: string, images?: string[]): void
   /** Termina la conversación (no queda guardada en Claude Code). */
   close(): void
 }
@@ -229,8 +230,8 @@ export async function openSession(o: SessionOptions): Promise<AgentSession> {
 
   return {
     q,
-    send(text) {
-      inbox.push({ type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null })
+    send(text, images) {
+      inbox.push({ type: 'user', message: { role: 'user', content: messageContent(text, images) }, parent_tool_use_id: null })
       poke()
     },
     close() {
