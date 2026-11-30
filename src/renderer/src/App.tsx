@@ -5,7 +5,7 @@ import { NavContext, type Page } from './nav'
 import { ApprovalHost } from './components/ApprovalHost'
 import { ItemEditor } from './components/ItemEditor'
 import { ChatDock, type ChatTab, type TabInfo } from './components/ChatPanel'
-import { UpdateBanner } from './components/UpdateBanner'
+import { UpdateBanner, VersionButton } from './components/UpdateBanner'
 import { Icon } from './components/ui'
 import { Onboarding } from './Onboarding'
 import { Dashboard } from './pages/Dashboard'
@@ -195,6 +195,7 @@ export function App() {
               </div>
             </div>
           </div>
+          <VersionButton />
           <button
             onClick={() => go('settings')}
             className={`no-drag flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[13px] ${isSettings(page) ? 'bg-selected font-medium text-ink' : 'text-muted hover:bg-hover hover:text-ink'}`}

@@ -27,3 +27,71 @@ export function UpdateBanner() {
     </div>
   )
 }
+
+/**
+ * Arriba a la derecha: la versión que tienes. Un clic busca si hay una nueva y, si la hay,
+ * la descarga y reinicia la app para instalarla.
+ */
+export function VersionButton() {
+  const s = useUpdateStatus()
+  /** «Tienes la última» se enseña un momento después de buscar. */
+  const [upToDate, setUpToDate] = useState(false)
+  const [clicked, setClicked] = useState(false)
+  if (!s) return null
+  const busy = s.state === 'checking' || s.state === 'downloading'
+
+  const click = async () => {
+    if (busy) return
+    if (s.state === 'ready') return void call('update.install')
+    setClicked(true)
+    setUpToDate(false)
+    try {
+      const r = await call<UpdateStatus>('update.check')
+      if (r.state === 'ready') await call('update.install')
+      else if (r.state === 'idle') {
+        setUpToDate(true)
+        setTimeout(() => setUpToDate(false), 4000)
+      }
+    } finally {
+      setClicked(false)
+    }
+  }
+
+  const label =
+    s.state === 'checking'
+      ? 'Buscando…'
+      : s.state === 'downloading'
+        ? `Descargando ${s.version}…`
+        : s.state === 'ready'
+          ? clicked
+            ? 'Reiniciando…'
+            : `Instalar ${s.version}`
+          : upToDate
+            ? 'Tienes la última'
+            : `v${s.current}`
+  const title =
+    s.state === 'dev'
+      ? 'En la versión de prueba no se buscan actualizaciones.'
+      : s.state === 'ready'
+        ? `La versión ${s.version} está lista. Pulsa para reiniciar e instalarla.`
+        : (s.detail ?? 'Buscar una versión nueva e instalarla')
+  return (
+    <button
+      onClick={() => void click()}
+      disabled={busy || s.state === 'dev'}
+      title={title}
+      className={`no-drag flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12px] disabled:cursor-default ${
+        s.state === 'ready' ? 'bg-clay/15 font-medium text-clay hover:bg-clay/25' : s.state === 'error' ? 'text-danger hover:bg-hover' : 'text-faint hover:bg-hover hover:text-muted'
+      }`}
+    >
+      {busy ? (
+        <Icon name="refresh" className="h-3.5 w-3.5 animate-spin" />
+      ) : s.state === 'ready' ? (
+        <Icon name="download" className="h-3.5 w-3.5" />
+      ) : upToDate ? (
+        <Icon name="check" className="h-3.5 w-3.5 text-success" />
+      ) : null}
+      {label}
+    </button>
+  )
+}
