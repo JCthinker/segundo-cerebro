@@ -41,7 +41,9 @@ function createMain(): void {
     minHeight: 600,
     show: false,
     title: 'Segundo cerebro',
-    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    titleBarStyle: process.platform === 'darwin' ? 'hidden' : 'default',
+    // Los botones de la ventana, centrados en la barra del menú de arriba.
+    trafficLightPosition: { x: 16, y: 15 },
     backgroundColor: '#18181a',
     webPreferences
   })

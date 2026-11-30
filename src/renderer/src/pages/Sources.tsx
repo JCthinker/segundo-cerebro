@@ -83,8 +83,8 @@ export function Sources({ ai }: { ai: AiStatus | null }) {
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
         <Tile icon="notes" title="Notas" sub="Integrado. Se analizan solas mientras escribes." onClick={() => go('notes')} />
-        <Tile icon="bolt" title="Captura rápida" sub="Atajo global o la caja del dashboard." onClick={() => go('today')} />
-        <Tile icon="users" title="Actas de reunión" sub="Pégala en la caja del dashboard." onClick={() => go('today')} />
+        <Tile icon="bolt" title="Captura rápida" sub="Atajo global o el panel de Claude." onClick={() => go('today')} />
+        <Tile icon="users" title="Actas de reunión" sub="Pégala en el panel de Claude, con «Acta de reunión»." onClick={() => go('today')} />
         <Tile icon="file" title="Archivos y PDFs" sub={fromFile.busy ? 'Analizando…' : 'Elige un archivo para analizar.'} onClick={() => fromFile.run()} />
         <Tile icon="calendar" title="Calendario" sub={calendars.length ? `${calendars.length} conectado${calendars.length > 1 ? 's' : ''}` : 'Conecta con una URL de calendario (ICS).'} />
         <Tile icon="mic" title="Notas de voz" sub="Próximamente." muted />

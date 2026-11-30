@@ -6,11 +6,13 @@ import { dueLabel } from '@shared/plan'
 import { toDay } from '@shared/dates'
 import { MAX_CHAT_IMAGES, shouldPasteAsImage } from '@shared/paste'
 import { imageFiles, toDataUrl } from '../images'
-import { call, useAction, useEvent } from '../api'
+import type { PastChat } from '@shared/chats'
+import { call, useAction, useData, useEvent } from '../api'
+import { useNav } from '../nav'
 import { inlineApprovalRuns, ToolInput, toolAction } from './ApprovalHost'
 import { Markdown } from './Markdown'
 import { SourceLine } from './ItemRow'
-import { Button, ErrorNote, Icon, Pill, Spinner, textareaCls } from './ui'
+import { Button, ErrorNote, Icon, inputCls, Pill, Spinner, textareaCls } from './ui'
 
 /** Lo que hace la app por dentro, en palabras normales. */
 const APP_TOOLS: Record<string, string> = {
@@ -103,24 +105,160 @@ export interface Incoming {
   n: number
 }
 
-export function ChatPanel({
+/** Una pestaña del panel: una conversación con Claude que sigue viva aunque no la estés mirando. */
+export interface ChatTab {
+  key: number
+  item: Item | null
+  goal?: string
+  /** Una conversación anterior que se abre para leerla o seguirla. */
+  run?: ActionRun
+  /** Lo que se le manda desde fuera del panel. */
+  incoming?: Incoming
+}
+
+/** Lo que la pestaña cuenta de sí misma para dibujarla arriba. */
+export interface TabInfo {
+  runId: string | null
+  title: string
+  state: 'idle' | 'working' | 'waiting' | 'error'
+}
+
+const DOT: Record<TabInfo['state'], string> = {
+  idle: '',
+  working: 'bg-clay animate-pulse',
+  waiting: 'bg-warning',
+  error: 'bg-danger'
+}
+
+/** El panel de la derecha: pestañas arriba y, debajo, la conversación elegida. */
+export function ChatDock({
+  tabs,
+  active,
+  shown,
+  info,
+  onInfo,
+  onPick,
+  onNew,
+  onCloseTab,
+  onHide,
+  onShow,
+  shortcut
+}: {
+  tabs: ChatTab[]
+  active: number | null
+  shown: boolean
+  info: Record<number, TabInfo>
+  onInfo: (key: number, i: TabInfo) => void
+  onPick: (key: number) => void
+  onNew: () => void
+  onCloseTab: (key: number) => void
+  onHide: () => void
+  onShow: () => void
+  shortcut: string | null
+}) {
+  if (!tabs.length) return null
+  const busy = tabs.map((t) => info[t.key]).filter((i) => i && i.state !== 'idle')
+  const waiting = busy.some((i) => i.state === 'waiting')
+  return (
+    <>
+      {/* Plegado: una franja a la derecha, bien a la vista, para volver a abrirlo. */}
+      {shown ? null : (
+        <button
+          onClick={onShow}
+          title={waiting ? 'Claude espera tu OK · Abrir el panel de Claude' : 'Abrir el panel de Claude'}
+          className="group flex h-full w-12 shrink-0 flex-col items-center gap-3 border-l border-line bg-raised pt-5 text-clay hover:bg-clay/5"
+        >
+          <Icon name="chevron" className="h-4 w-4 rotate-180 text-muted group-hover:text-clay" />
+          <Icon name="sparkles" className="h-5 w-5" />
+          <span className="text-[13px] font-semibold tracking-wide [writing-mode:vertical-rl]">Claude</span>
+          {busy.length ? (
+            <span className="flex flex-col gap-1.5">
+              {busy.map((i, n) => (
+                <span key={n} className={`h-2 w-2 rounded-full ${DOT[i.state]}`} />
+              ))}
+            </span>
+          ) : null}
+          {waiting ? <span className="px-1 text-center text-[10.5px] leading-tight font-medium text-warning">Espera tu OK</span> : null}
+        </button>
+      )}
+      <aside className={`h-full w-[420px] shrink-0 flex-col border-l border-line bg-raised ${shown ? 'flex' : 'hidden'}`}>
+        <div className="flex items-end gap-1 border-b border-line bg-panel px-2 pt-2">
+          <div className="flex min-w-0 flex-1 gap-0.5 overflow-x-auto">
+            {tabs.map((t) => {
+              const i = info[t.key]
+              const on = t.key === active
+              return (
+                <div
+                  key={t.key}
+                  className={`group flex max-w-[160px] min-w-[72px] shrink items-center gap-1.5 rounded-t-lg border border-b-0 px-2.5 py-1.5 text-[12.5px] ${
+                    on ? '-mb-px border-line bg-raised font-medium text-ink' : 'border-transparent text-muted hover:bg-hover hover:text-ink'
+                  }`}
+                >
+                  <button className="flex min-w-0 flex-1 items-center gap-1.5 text-left" onClick={() => onPick(t.key)} title={i?.title}>
+                    {i && i.state !== 'idle' ? <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${DOT[i.state]}`} /> : null}
+                    <span className="truncate">{i?.title ?? 'Nueva'}</span>
+                  </button>
+                  <button
+                    className={`shrink-0 rounded p-0.5 text-faint hover:bg-hover hover:text-ink ${on ? '' : 'opacity-0 group-hover:opacity-100'}`}
+                    onClick={() => onCloseTab(t.key)}
+                    title="Cerrar esta conversación (queda en el Historial)"
+                  >
+                    <Icon name="x" className="h-3 w-3" />
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+          <button className="mb-1 shrink-0 rounded-lg p-1.5 text-muted hover:bg-hover hover:text-ink" onClick={onNew} title="Nueva conversación">
+            <Icon name="plus" />
+          </button>
+          <button className="mb-1 shrink-0 rounded-lg p-1.5 text-muted hover:bg-hover hover:text-ink" onClick={onHide} title="Ocultar el panel (las conversaciones siguen abiertas)">
+            <Icon name="chevron" />
+          </button>
+        </div>
+        {tabs.map((t) => (
+          <ChatPanel key={t.key} visible={t.key === active} item={t.item} initialGoal={t.goal} initialRun={t.run} incoming={t.incoming ?? null} shortcut={shortcut} onInfo={(i) => onInfo(t.key, i)} />
+        ))}
+      </aside>
+    </>
+  )
+}
+
+function ChatPanel({
   item,
   initialGoal,
   initialRun,
   incoming,
-  onClose,
-  onNew
+  visible,
+  shortcut,
+  onInfo
 }: {
   item: Item | null
   initialGoal?: string
-  /** Una conversación anterior que se abre para leerla o seguirla. */
   initialRun?: ActionRun
-  incoming?: Incoming | null
-  onClose: () => void
-  onNew: () => void
+  incoming: Incoming | null
+  visible: boolean
+  shortcut: string | null
+  onInfo: (i: TabInfo) => void
 }) {
   const [text, setText] = useState(initialGoal ?? '')
   const [draftsOnly, setDraftsOnly] = useState(false)
+  /** En una pestaña en blanco, la caja también sirve para pegar el acta de una reunión. */
+  const [acta, setActa] = useState(false)
+  const [actaTitle, setActaTitle] = useState('')
+  const [msg, setMsg] = useState<string | null>(null)
+  const note = useAction(async () => {
+    if (!text.trim()) throw new Error('Pega el acta primero.')
+    const n = await call<number>('transcript', text, actaTitle)
+    setMsg(n ? `${apuntadas(n)} en tu lista.` : 'No he encontrado nada que hacer en esa acta.')
+    setText('')
+    setActaTitle('')
+    setActa(false)
+  })
+  const fromFile = useAction(async () => {
+    const n = await call<number | null>('file.import')
+    if (n !== null) setMsg(n ? `${apuntadas(n)} del archivo en tu lista.` : 'No he encontrado nada que hacer en el archivo.')
+  })
   /** Imágenes pegadas que se mandarán con el próximo mensaje. */
   const [images, setImages] = useState<string[]>([])
   const addImages = async (files: File[]) => {
@@ -155,7 +293,10 @@ export function ChatPanel({
   const size = run?.log.length ?? 0
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
-  }, [size, approvals.length])
+  }, [size, approvals.length, visible])
+  useEffect(() => {
+    if (visible) input.current?.focus()
+  }, [visible])
 
   const working = run?.status === 'running'
   const pending = approvals[0]
@@ -193,25 +334,22 @@ export function ChatPanel({
     : run?.status === 'error'
       ? { label: 'Error', tone: 'danger' as const }
       : null
+  const title = item ? item.title : run ? run.goal : 'Nueva'
+  const state: TabInfo['state'] = working ? (pending ? 'waiting' : 'working') : run?.status === 'error' ? 'error' : 'idle'
+  const report = useRef(onInfo)
+  report.current = onInfo
+  useEffect(() => report.current({ runId, title, state }), [runId, title, state])
   const lines = run ? blocks(run) : []
   const last = lines.at(-1)
   const now = working && last?.kind === 'steps' ? [...last.lines].reverse().find((l) => l.e.type === 'tool') : undefined
 
   return (
-    <aside className="flex h-full w-[420px] shrink-0 flex-col border-l border-line bg-raised">
+    <div className={`min-h-0 flex-1 flex-col ${visible ? 'flex' : 'hidden'}`}>
       {/* Cabecera */}
-      <div className="flex items-center gap-2 border-b border-line px-4 pt-10 pb-3">
+      <div className="flex items-center gap-2 border-b border-line px-4 py-2.5">
         <Icon name="sparkles" className="text-clay" />
-        <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold">{item ? item.title : run && initialRun ? run.goal : 'Claude'}</h2>
+        <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold">{item ? item.title : run ? run.goal : 'Claude'}</h2>
         {status ? <Pill tone={status.tone}>{status.label}</Pill> : null}
-        {run ? (
-          <button className="rounded-lg p-1.5 text-muted hover:bg-hover hover:text-ink" onClick={onNew} title="Nueva conversación (la de ahora queda en el Historial)">
-            <Icon name="plus" />
-          </button>
-        ) : null}
-        <button className="-mr-1 rounded-lg p-1.5 text-muted hover:bg-hover hover:text-ink" onClick={onClose} title="Cerrar (lo que pasó queda en el Historial)">
-          <Icon name="x" />
-        </button>
       </div>
 
       {/* Conversación */}
@@ -248,10 +386,9 @@ export function ChatPanel({
             </div>
           ) : null}
           {run?.status === 'cancelled' ? <p className="text-[13px] text-faint">Claude se paró aquí. Puedes seguir hablándole.</p> : null}
-          {!run ? (
-            <p className="text-[13px] text-faint">
-              Háblale como en la app de Claude: pídele algo, cuéntale algo para que lo apunte o pregúntale. Siempre te contestará qué ha hecho o qué necesita. Puede usar tu ordenador, internet, tus skills y tus herramientas; antes de enviar o cambiar algo te pedirá el OK aquí mismo.
-            </p>
+          {!run && !item ? <Blank shortcut={shortcut} /> : null}
+          {!run && item ? (
+            <p className="text-[13px] text-faint">Cuéntale cómo quieres que lo haga, o pulsa Intro para que lo resuelva. Antes de enviar o cambiar algo te pedirá el OK aquí mismo.</p>
           ) : null}
         </div>
         <div ref={bottom} />
@@ -283,7 +420,9 @@ export function ChatPanel({
           </div>
         ) : null}
 
-        <ErrorNote>{send.error}</ErrorNote>
+        <ErrorNote>{send.error || note.error || fromFile.error}</ErrorNote>
+        {msg ? <p className="mb-1 text-[13px] text-success">{msg}</p> : null}
+        {acta ? <input className={`${inputCls} mt-1`} value={actaTitle} onChange={(e) => setActaTitle(e.target.value)} placeholder="Título de la reunión" /> : null}
         {images.length ? (
           <div className="mt-1 flex flex-wrap gap-2">
             {images.map((src, i) => (
@@ -302,14 +441,23 @@ export function ChatPanel({
         ) : null}
         <textarea
           ref={input}
-          autoFocus
-          rows={Math.min(8, Math.max(2, text.split('\n').length))}
+          autoFocus={visible}
+          rows={acta ? 8 : Math.min(8, Math.max(2, text.split('\n').length))}
           className={`${textareaCls} mt-1 text-[14px]`}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            setText(e.target.value)
+            setMsg(null)
+          }}
           onPaste={(e) => {
             const files = imageFiles(e.clipboardData.files)
-            if (!shouldPasteAsImage(files.map((f) => ({ mime: f.type })), e.clipboardData.getData('text/plain'))) return
+            if (
+              !shouldPasteAsImage(
+                files.map((f) => ({ mime: f.type })),
+                e.clipboardData.getData('text/plain')
+              )
+            )
+              return
             e.preventDefault()
             void addImages(files)
           }}
@@ -320,39 +468,100 @@ export function ChatPanel({
             void addImages(files)
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
+            if (e.key === 'Enter' && !e.shiftKey && !acta) {
               e.preventDefault()
               void send.run()
             }
           }}
           placeholder={
-            run
-              ? working
-                ? 'Puedes escribirle mientras trabaja: lo leerá al terminar el paso en curso…'
-                : 'Contéstale o pídele algo más…'
-              : item
-                ? 'Cuéntale cómo quieres que lo haga, o pulsa Intro para que lo resuelva…'
-                : 'Pídele algo, cuéntale algo o pregúntale… (puedes pegar imágenes)'
+            acta
+              ? 'Pega aquí el acta o la transcripción: Claude apuntará en tu lista lo que haya que hacer'
+              : run
+                ? working
+                  ? 'Puedes escribirle mientras trabaja: lo leerá al terminar el paso en curso…'
+                  : 'Contéstale o pídele algo más…'
+                : item
+                  ? 'Cuéntale cómo quieres que lo haga, o pulsa Intro para que lo resuelva…'
+                  : 'Pídele algo, cuéntale algo o pregúntale… (puedes pegar imágenes)'
           }
         />
-        <div className="mt-2 flex items-center gap-2">
-          <label className="flex items-center gap-2 text-[12px] text-muted" title="Prepara correos y mensajes, pero no envía ni cambia nada">
-            <input type="checkbox" checked={draftsOnly} onChange={(e) => setDraftsOnly(e.target.checked)} />
-            Solo borradores
-          </label>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {!run && !item ? (
+            <>
+              <button className={`rounded-md px-2 py-1 text-[12px] ${acta ? 'bg-selected text-ink' : 'text-muted hover:bg-hover'}`} onClick={() => setActa(!acta)}>
+                <Icon name="users" className="mr-1 inline h-3.5 w-3.5" />
+                Acta de reunión
+              </button>
+              <button className="rounded-md px-2 py-1 text-[12px] text-muted hover:bg-hover" onClick={() => fromFile.run()}>
+                <Icon name="file" className="mr-1 inline h-3.5 w-3.5" />
+                {fromFile.busy ? 'Analizando…' : 'Analizar un archivo'}
+              </button>
+            </>
+          ) : null}
+          {acta ? null : (
+            <label className="flex items-center gap-2 text-[12px] text-muted" title="Prepara correos y mensajes, pero no envía ni cambia nada">
+              <input type="checkbox" checked={draftsOnly} onChange={(e) => setDraftsOnly(e.target.checked)} />
+              Solo borradores
+            </label>
+          )}
           <div className="ml-auto flex gap-2">
             {working ? (
               <Button variant="danger" onClick={() => run && call('chat.stop', run.id)}>
                 Detener
               </Button>
             ) : null}
-            <Button variant="claude" busy={send.busy} disabled={!text.trim() && !images.length && !(item && !run)} onClick={() => send.run()}>
-              <Icon name="arrow" /> Enviar
-            </Button>
+            {acta ? (
+              <Button variant="claude" busy={note.busy} disabled={!text.trim()} onClick={() => note.run()}>
+                <Icon name="sparkles" /> Sacar tareas
+              </Button>
+            ) : (
+              <Button variant="claude" busy={send.busy} disabled={!text.trim() && !images.length && !(item && !run)} onClick={() => send.run()}>
+                <Icon name="arrow" /> Enviar
+              </Button>
+            )}
           </div>
         </div>
       </div>
-    </aside>
+    </div>
+  )
+}
+
+const apuntadas = (n: number) => `${n} ${n === 1 ? 'cosa apuntada' : 'cosas apuntadas'}`
+
+/** Una pestaña en blanco: qué puedes pedirle y, debajo, las conversaciones anteriores para seguirlas. */
+function Blank({ shortcut }: { shortcut: string | null }) {
+  const { openChat } = useNav()
+  const [all, setAll] = useState(false)
+  const { data: chats } = useData<PastChat[]>('chats.list', [], ['runs'])
+  const shown = all ? (chats ?? []) : (chats ?? []).slice(0, 8)
+  return (
+    <div>
+      <p className="text-[13px] text-faint">
+        Pídele algo, cuéntale algo para que lo apunte o pregúntale: «le dije a Ana que el jueves le mando el informe», «¿qué tengo que preparar para mañana?». Antes de enviar o cambiar algo te pedirá
+        el OK aquí mismo.
+        {shortcut ? ` Desde cualquier app: ${shortcut}.` : ''}
+      </p>
+      {shown.length ? (
+        <div className="mt-5">
+          <div className="mb-1.5 flex items-center gap-1.5 text-[12px] font-medium text-muted">
+            <Icon name="history" className="h-3.5 w-3.5" /> Conversaciones anteriores
+          </div>
+          <div className="rounded-xl border border-line bg-panel">
+            {shown.map((c) => (
+              <button key={c.id} onClick={() => openChat(c.id)} className="flex w-full items-center gap-3 border-b border-line px-3 py-2 text-left last:border-0 hover:bg-hover">
+                <span className="min-w-0 flex-1 truncate text-[13px]">{c.title}</span>
+                <span className="shrink-0 text-[11.5px] text-faint first-letter:uppercase">{c.when}</span>
+              </button>
+            ))}
+            {chats && chats.length > shown.length ? (
+              <button className="w-full px-3 py-2 text-left text-[12.5px] text-muted hover:text-ink" onClick={() => setAll(true)}>
+                Ver las {chats.length - shown.length} más antiguas
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+    </div>
   )
 }
 
@@ -415,4 +624,3 @@ function Context({ item }: { item: Item }) {
     </div>
   )
 }
-

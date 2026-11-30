@@ -4,10 +4,9 @@ import { formatDayLong, parseDay, toDay } from '@shared/dates'
 import { isDone, planDays, todayIds, type DayPlan, type PlanEntry } from '@shared/plan'
 import { placeByMeeting } from '@shared/meetings'
 import { itemTag, TAG_LABEL } from '@shared/tags'
-import type { PastChat } from '@shared/chats'
 import { call, useAction, useData } from '../api'
 import { CheckButton, ItemRow, RowActions, TagLabel } from '../components/ItemRow'
-import { Button, Card, ErrorNote, Icon, inputCls, SectionLabel, textareaCls } from '../components/ui'
+import { Button, Card, ErrorNote, Icon } from '../components/ui'
 import { useNav } from '../nav'
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
@@ -16,11 +15,12 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 type Filter = 'all' | ItemTag
 
-export function Dashboard({ ai, shortcut }: { ai: AiStatus | null; shortcut: string | null }) {
+export function Dashboard({ ai }: { ai: AiStatus | null }) {
   const { editItem, go } = useNav()
   const { data, error } = useData<TodayView>('today.get', [], ['items', 'events', 'brief', 'workflow', 'news'])
   const gen = useAction((useAI: boolean) => call<Brief>('brief.generate', useAI))
   const [filter, setFilter] = useState<Filter>('all')
+  const [view, setView] = useState<'tasks' | 'calendar'>('tasks')
 
   if (error) return <ErrorNote>{error}</ErrorNote>
   if (!data) return null
@@ -34,13 +34,15 @@ export function Dashboard({ ai, shortcut }: { ai: AiStatus | null; shortcut: str
   // Si la reunión pasa y no se hicieron, quedan como pendientes en el calendario.
   const entries = [...plan.overdue, ...plan.days.flatMap((d) => d.entries), ...plan.later, ...plan.undated.map((s) => ({ s, note: null }))]
   const allEvents = [...data.pastEvents.filter((p) => !data.events.some((e) => e.id === p.id)), ...data.events]
-  const placed = placeByMeeting(entries.map((e) => e.s.item), allEvents, new Date())
+  const placed = placeByMeeting(
+    entries.map((e) => e.s.item),
+    allEvents,
+    new Date()
+  )
   const entryById = new Map(entries.map((e) => [e.s.item.id, e]))
   const eventById = new Map(allEvents.map((e) => [e.id, e]))
   const tasksFor: MeetingTasks = (eventId) => (placed.upcoming.get(eventId) ?? []).map((id) => entryById.get(id)!).filter(Boolean)
-  const missed = placed.missed
-    .map((m) => ({ e: entryById.get(m.itemId)!, event: eventById.get(m.eventId)! }))
-    .filter((m) => m.e && m.event && !isDone(m.e.s))
+  const missed = placed.missed.map((m) => ({ e: entryById.get(m.itemId)!, event: eventById.get(m.eventId)! })).filter((m) => m.e && m.event && !isDone(m.e.s))
   const inMeeting = new Set([...[...placed.upcoming.values()].flat(), ...placed.missed.map((m) => m.itemId)])
 
   // Arriba de hoy, lo que eligió Claude en el brief o, sin brief, lo más urgente.
@@ -71,12 +73,18 @@ export function Dashboard({ ai, shortcut }: { ai: AiStatus | null; shortcut: str
 
   const meetingsToday = today.events.filter((e) => !e.allDay)
   const pendingToday = plan.overdue.length + today.entries.filter((e) => !isDone(e.s) && !inMeeting.has(e.s.item.id)).length + data.flow.length
-  const subtitle = [
-    plural(meetingsToday.length, 'reunión', 'reuniones'),
-    plural(pendingToday, 'cosa para hoy', 'cosas para hoy')
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  const subtitle = [plural(meetingsToday.length, 'reunión', 'reuniones'), plural(pendingToday, 'cosa para hoy', 'cosas para hoy')].filter(Boolean).join(' · ')
+
+  // La próxima reunión de hoy, para verla en la pestaña aunque estés en Tareas.
+  const now = Date.now()
+  const nextMeeting = meetingsToday.find((e) => new Date(e.end ?? e.start).getTime() > now)
+  const calendarHint = missed.length
+    ? `${missed.length} pendiente${missed.length === 1 ? '' : 's'}`
+    : nextMeeting
+      ? new Date(nextMeeting.start).getTime() <= now
+        ? 'ahora'
+        : time(nextMeeting.start)
+      : null
 
   return (
     <div>
@@ -94,49 +102,62 @@ export function Dashboard({ ai, shortcut }: { ai: AiStatus | null; shortcut: str
       </div>
       <ErrorNote>{gen.error}</ErrorNote>
 
-
-      <QuickBox ai={ai} shortcut={shortcut} />
-      <PastChats />
-
       {data.lessonsNew >= 5 ? (
         <button className="mt-2 flex items-center gap-1.5 text-[12.5px] text-muted hover:text-ink" onClick={() => go('notes', 'mi-flujo')}>
           <Icon name="sparkles" className="h-3.5 w-3.5 text-clay" /> Claude ha aprendido {data.lessonsNew} cosas de tus correcciones · Convertirlas en reglas de Mi flujo →
         </button>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-        <div className="lg:col-span-3">
-          <SectionLabel
-            right={
-              <div className="flex gap-1">
-                {(
-                  [
-                    ['all', 'Todas'],
-                    ['producto', TAG_LABEL.producto],
-                    ['jc', TAG_LABEL.jc]
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    onClick={() => setFilter(id)}
-                    className={`h-6 rounded-md px-2 text-[12px] ${filter === id ? 'bg-ink text-page' : 'text-muted hover:bg-hover hover:text-ink'}`}
-                  >
-                    {label} <span className="opacity-60">{counts[id]}</span>
-                  </button>
-                ))}
-              </div>
-            }
+      {/* Tareas y Calendario, en pestañas: cada una con todo el ancho. */}
+      <div className="mt-6 mb-3 flex items-end gap-1 border-b border-line">
+        {(
+          [
+            ['tasks', 'Tareas', String(counts.all), false],
+            ['calendar', 'Calendario', calendarHint, missed.length > 0]
+          ] as const
+        ).map(([id, label, hint, warn]) => (
+          <button
+            key={id}
+            onClick={() => setView(id)}
+            className={`-mb-px flex items-center gap-2 border-b-2 px-3 pb-2 text-[14px] ${view === id ? 'border-ink font-semibold text-ink' : 'border-transparent text-muted hover:text-ink'}`}
           >
-            Tareas
-          </SectionLabel>
+            {label}
+            {hint ? <span className={`rounded-full px-1.5 text-[11.5px] font-medium ${warn ? 'bg-warning-bg text-warning' : 'bg-hover text-muted'}`}>{hint}</span> : null}
+          </button>
+        ))}
+        {view === 'tasks' ? (
+          <div className="mb-1.5 ml-auto">
+            <div className="flex gap-1">
+              {(
+                [
+                  ['all', 'Todas'],
+                  ['producto', TAG_LABEL.producto],
+                  ['jc', TAG_LABEL.jc]
+                ] as const
+              ).map(([id, label]) => (
+                <button key={id} onClick={() => setFilter(id)} className={`h-6 rounded-md px-2 text-[12px] ${filter === id ? 'bg-ink text-page' : 'text-muted hover:bg-hover hover:text-ink'}`}>
+                  {label} <span className="opacity-60">{counts[id]}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      {view === 'tasks' ? (
+        <div>
           <Card className="px-4">
             {groups.some((g) => g.entries.length || g.flow?.length) ? (
               groups
                 .filter((g) => g.entries.length || g.flow?.length)
                 .map((g) => (
                   <div key={g.label}>
-                    <div className={`border-b border-line pt-3 pb-1 text-[11.5px] font-medium tracking-wide uppercase first-letter:uppercase ${g.danger ? 'text-danger' : 'text-faint'}`}>{g.label}</div>
-                    {g.flow?.map((f) => <FlowRow key={f.key} f={f} />)}
+                    <div className={`border-b border-line pt-3 pb-1 text-[11.5px] font-medium tracking-wide uppercase first-letter:uppercase ${g.danger ? 'text-danger' : 'text-faint'}`}>
+                      {g.label}
+                    </div>
+                    {g.flow?.map((f) => (
+                      <FlowRow key={f.key} f={f} />
+                    ))}
                     {g.entries.map((e) => (
                       <ItemRow key={e.s.item.id} scored={e.s} why={whyTop.get(e.s.item.id) ?? e.note ?? undefined} compact />
                     ))}
@@ -147,9 +168,8 @@ export function Dashboard({ ai, shortcut }: { ai: AiStatus | null; shortcut: str
             )}
           </Card>
         </div>
-
-        <div className="lg:col-span-2">
-          <SectionLabel>Calendario</SectionLabel>
+      ) : (
+        <div>
           {missed.length ? (
             <Card className="mb-3 border-warning/40 px-4 py-2">
               <div className="pb-1 text-[11.5px] font-medium tracking-wide text-warning uppercase">Pendiente de reuniones pasadas</div>
@@ -172,127 +192,8 @@ export function Dashboard({ ai, shortcut }: { ai: AiStatus | null; shortcut: str
               ))}
           </Card>
         </div>
-      </div>
+      )}
       <div className="h-10" />
-    </div>
-  )
-}
-
-/**
- * Una sola caja para hablar con Claude: lo que escribes va a la conversación de la derecha,
- * donde te contesta qué ha apuntado, qué ha hecho o qué necesita saber.
- */
-function QuickBox({ ai, shortcut }: { ai: AiStatus | null; shortcut: string | null }) {
-  const { talk } = useNav()
-  const [text, setText] = useState('')
-  const [title, setTitle] = useState('')
-  const [transcript, setTranscript] = useState(false)
-  const [msg, setMsg] = useState<string | null>(null)
-  const noAi = ai?.ok === false
-
-  const send = () => {
-    const said = text.trim()
-    if (!said) return
-    talk(said)
-    setText('')
-    setMsg(null)
-  }
-  const note = useAction(async () => {
-    if (!text.trim()) throw new Error('Pega el acta primero.')
-    const n = await call<number>('transcript', text, title)
-    setMsg(n ? `${plural(n, 'cosa apuntada', 'cosas apuntadas')} en tu lista.` : 'No he encontrado nada que hacer en esa acta.')
-    setText('')
-    setTitle('')
-  })
-  const fromFile = useAction(async () => {
-    const n = await call<number | null>('file.import')
-    if (n !== null) setMsg(n ? `${plural(n, 'cosa apuntada', 'cosas apuntadas')} del archivo en tu lista.` : 'No he encontrado nada que hacer en el archivo.')
-  })
-
-  return (
-    <Card className="p-3">
-      {transcript ? <input className={`${inputCls} mb-2`} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Título de la reunión" /> : null}
-      <textarea
-        rows={transcript ? 6 : 2}
-        className={`${textareaCls} border-0 bg-transparent`}
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value)
-          setMsg(null)
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey && !transcript) {
-            e.preventDefault()
-            send()
-          }
-        }}
-        placeholder={
-          noAi
-            ? 'Conecta Claude en Ajustes para hablar con él'
-            : transcript
-              ? 'Pega aquí el acta o la transcripción'
-              : 'Dile algo a Claude: «le dije a Ana que el jueves le mando el informe», «¿qué tengo que preparar para mañana?», «avisa a Luis por Slack»…'
-        }
-      />
-      <div className="mt-1 flex flex-wrap items-center gap-2">
-        <button className={`rounded-md px-2 py-1 text-[12px] ${transcript ? 'bg-selected text-ink' : 'text-muted hover:bg-hover'}`} onClick={() => setTranscript(!transcript)}>
-          <Icon name="users" className="mr-1 inline h-3.5 w-3.5" />
-          Acta de reunión
-        </button>
-        <button className="rounded-md px-2 py-1 text-[12px] text-muted hover:bg-hover" onClick={() => fromFile.run()}>
-          <Icon name="file" className="mr-1 inline h-3.5 w-3.5" />
-          {fromFile.busy ? 'Analizando…' : 'Analizar un archivo'}
-        </button>
-        <span className="text-[11.5px] text-faint">{transcript ? '' : 'Intro para enviar'}{shortcut ? `${transcript ? '' : ' · '}Desde cualquier app: ${shortcut}` : ''}</span>
-        <div className="ml-auto flex gap-1.5">
-          {transcript ? (
-            <Button variant="claude" busy={note.busy} disabled={noAi || !text.trim()} onClick={() => note.run()}>
-              <Icon name="sparkles" /> Sacar tareas del acta
-            </Button>
-          ) : (
-            <Button variant="claude" disabled={noAi || !text.trim()} onClick={send}>
-              <Icon name="arrow" /> Enviar a Claude
-            </Button>
-          )}
-        </div>
-      </div>
-      <ErrorNote>{note.error || fromFile.error}</ErrorNote>
-      {msg ? <p className="mt-2 px-1 text-[13px] text-success">{msg}</p> : null}
-    </Card>
-  )
-}
-
-/** Debajo de la caja: las conversaciones anteriores con Claude, para releerlas o seguirlas en el panel de la derecha. */
-function PastChats() {
-  const { openChat } = useNav()
-  const [open, setOpen] = useState(false)
-  const [all, setAll] = useState(false)
-  const { data: chats } = useData<PastChat[]>('chats.list', [], ['runs'])
-  if (!chats?.length) return null
-  const shown = all ? chats : chats.slice(0, 8)
-  return (
-    <div className="mt-1.5 mb-4">
-      <button className="flex items-center gap-1.5 px-1 text-[12.5px] text-muted hover:text-ink" onClick={() => setOpen(!open)}>
-        <Icon name="history" className="h-3.5 w-3.5" />
-        Conversaciones anteriores ({chats.length})
-        <Icon name="chevron" className={`h-3 w-3 transition-transform ${open ? 'rotate-90' : ''}`} />
-      </button>
-      {open ? (
-        <div className="mt-1.5 rounded-xl border border-line bg-raised">
-          {shown.map((c) => (
-            <button key={c.id} onClick={() => openChat(c.id)} className="flex w-full items-center gap-3 border-b border-line px-4 py-2 text-left last:border-0 hover:bg-hover">
-              <Icon name="sparkles" className="h-3.5 w-3.5 shrink-0 text-clay" />
-              <span className="min-w-0 flex-1 truncate text-[13.5px]">{c.title}</span>
-              <span className="shrink-0 text-[12px] text-faint first-letter:uppercase">{c.when}</span>
-            </button>
-          ))}
-          {chats.length > shown.length ? (
-            <button className="w-full px-4 py-2 text-left text-[12.5px] text-muted hover:text-ink" onClick={() => setAll(true)}>
-              Ver las {chats.length - shown.length} más antiguas
-            </button>
-          ) : null}
-        </div>
-      ) : null}
     </div>
   )
 }
@@ -460,7 +361,10 @@ function FlowRow({ f }: { f: FlowItem }) {
         <div className="font-medium">
           {f.title}
           {f.ref ? (
-            <button className="ml-2 text-[12px] font-normal text-faint hover:text-ink hover:underline" onClick={() => (/^[A-Z]+-\d+$/.test(f.ref ?? '') ? openInitiative(f.ref!) : f.url && call('shell.open', f.url))}>
+            <button
+              className="ml-2 text-[12px] font-normal text-faint hover:text-ink hover:underline"
+              onClick={() => (/^[A-Z]+-\d+$/.test(f.ref ?? '') ? openInitiative(f.ref!) : f.url && call('shell.open', f.url))}
+            >
               {f.ref}
             </button>
           ) : null}
