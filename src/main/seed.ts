@@ -1,3 +1,6 @@
+import { writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { addDays, toDay } from '@shared/dates'
 import * as db from './db'
 import type { RunLogEntry } from '@shared/types'
@@ -144,6 +147,38 @@ Pablo duda de la estimación de FP-210, hay que revisarla con él.`
     ['user', 'Gracias'],
     ['result', '¡De nada!']
   ])
+
+  // Una con tabla, código y un archivo creado, para ver cómo se pinta todo como en la app de Claude.
+  const csv = join(process.env.CEREBRO_DATA_DIR ?? tmpdir(), 'sprint-42.csv')
+  writeFileSync(csv, 'Tarea,Estado,Responsable\nFP-201 Guardar tarjeta,En curso,Pablo\nFP-204 Cobro mensual,Por hacer,Sara\n')
+  const r = db.createRun(null, 'Resúmeme el sprint en una tabla', 'normal', 'done')
+  const when = at(0, 9)
+  db.appendRunLog(r.id, { at: when, type: 'user', text: 'Resúmeme el sprint en una tabla y guárdamelo en un archivo' })
+  db.appendRunLog(r.id, { at: when, type: 'tool', text: 'Write', toolName: 'Write', input: { file_path: csv, content: '' } })
+  db.appendRunLog(r.id, {
+    at: when,
+    type: 'result',
+    text: `Así va el **Sprint 42**:
+
+| Tarea | Estado | Responsable |
+|---|---|---|
+| FP-201 Guardar tarjeta | En curso | Pablo |
+| FP-204 Cobro mensual | Por hacer | Sara |
+
+> Ojo: *Cobro mensual* aún no ha empezado y el sprint acaba el viernes.
+
+Pendiente:
+- [x] Revisar estimaciones
+- [ ] Hablar con Sara sobre ~~el viernes~~ el jueves
+
+Te lo he guardado en [sprint-42.csv](${csv}). Para filtrarlo en Jira:
+
+\`\`\`sql
+project = FP AND sprint = "Sprint 42" AND status != Done
+\`\`\`
+
+Más información en [la guía de Jira](https://support.atlassian.com/jira-software-cloud/).`
+  })
 }
 
 /** Documento TipTap mínimo a partir de texto plano (un párrafo por línea). */

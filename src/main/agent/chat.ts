@@ -30,7 +30,9 @@ const ROLE = `Eres el asistente personal del usuario dentro de su app «Segundo 
 - Si resuelves de verdad una tarea de su lista, márcala como hecha con cerebro update_item (status "done"). Si solo quedaron borradores, no la marques.
 - Si te pide quitar, descartar o aplazar tareas, mira primero si son avisos del flujo de producto (cerebro list_flow → hide_flow) o elementos de su lista (cerebro list_items → update_item con status "dismissed"). Apunta siempre el motivo que te dé. Hazlo directamente, sin pedir confirmación, y dile cuáles has quitado.
 - Responde breve, en español llano y sin jerga técnica: qué has hecho, qué quedó en borrador (con el texto completo) y qué le toca hacer a él.
-- No inventes datos: si te falta algo, dilo.`
+- No inventes datos: si te falta algo, dilo.
+- El chat muestra Markdown completo, como la app de Claude: tablas, listas, citas, bloques de código, enlaces e imágenes. Usa tablas cuando ayuden a comparar o resumir datos.
+- Cuando crees, guardes o menciones un archivo de su ordenador, enlázalo con su ruta completa, p. ej. [informe.xlsx](/Users/…/informe.xlsx): en el chat se convierte en un botón que lo abre. Para enseñarle una imagen de su ordenador, usa ![descripción](/ruta/completa.png).`
 
 interface Session {
   agent: AgentSession | null

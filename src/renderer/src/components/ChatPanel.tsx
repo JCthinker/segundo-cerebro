@@ -11,6 +11,7 @@ import { call, useAction, useData, useEvent } from '../api'
 import { useNav } from '../nav'
 import { inlineApprovalRuns, ToolInput, toolAction } from './ApprovalHost'
 import { Markdown } from './Markdown'
+import { fileName, isImagePath, writtenFile } from '@shared/files'
 import { SourceLine } from './ItemRow'
 import { Button, ErrorNote, Icon, inputCls, Pill, Spinner, textareaCls } from './ui'
 
@@ -70,7 +71,7 @@ const LINE_ICON: Partial<Record<RunLogEntry['type'], { icon: Parameters<typeof I
 
 type Line = { e: RunLogEntry; text: string }
 /** Lo que se ve de la conversación: tus mensajes, lo que dice Claude y, entre medias, lo que va haciendo. */
-type Block = { kind: 'user'; text: string; images?: string[] } | { kind: 'claude'; text: string } | { kind: 'steps'; lines: Line[] } | { kind: 'error'; text: string }
+type Block = { kind: 'user'; text: string; images?: string[] } | { kind: 'claude'; text: string } | { kind: 'steps'; lines: Line[] } | { kind: 'files'; paths: string[] } | { kind: 'error'; text: string }
 
 function blocks(run: ActionRun): Block[] {
   const out: Block[] = []
@@ -89,9 +90,18 @@ function blocks(run: ActionRun): Block[] {
     } else if (e.type === 'error') {
       out.push({ kind: 'error', text: e.text })
     } else {
+      // Lo que crea o cambia en tu Mac se enseña como tarjeta para abrirlo, justo después de sus pasos.
+      const path = writtenFile(e)
+      if (path) {
+        const files = [...out].reverse().find((b) => b.kind !== 'steps')
+        if (files?.kind === 'files') {
+          if (!files.paths.includes(path)) files.paths.push(path)
+        } else out.push({ kind: 'files', paths: [path] })
+      }
       const text = progressLine(e)
       if (!text) continue
-      const last = out.at(-1)
+      // Los pasos siguen juntos aunque entre medias haya salido la tarjeta de un archivo.
+      const last = out.at(-1)?.kind === 'files' && out.at(-2)?.kind === 'steps' ? out.at(-2) : out.at(-1)
       if (last?.kind === 'steps') last.lines.push({ e, text })
       else out.push({ kind: 'steps', lines: [{ e, text }] })
     }
@@ -374,6 +384,8 @@ function ChatPanel({
               <div key={i} className="font-voice text-[14.5px] leading-relaxed">
                 <Markdown text={b.text} />
               </div>
+            ) : b.kind === 'files' ? (
+              <FileCards key={i} paths={b.paths} />
             ) : b.kind === 'error' ? (
               <ErrorNote key={i}>{b.text}</ErrorNote>
             ) : (
@@ -601,6 +613,54 @@ function Steps({ lines }: { lines: Line[] }) {
     </div>
   )
 }
+
+/** Los archivos que Claude ha creado o cambiado en tu Mac: un clic los abre, como en la app de Claude. */
+function FileCards({ paths }: { paths: string[] }) {
+  return (
+    <div className="space-y-1.5">
+      {paths.map((p) => (
+        <FileCard key={p} path={p} />
+      ))}
+    </div>
+  )
+}
+
+function FileCard({ path }: { path: string }) {
+  const { data: info } = useData<{ exists: boolean; dir: boolean; size: number } | null>('file.info', [path], ['runs'])
+  const [preview, setPreview] = useState<string | null>(null)
+  useEffect(() => {
+    if (info?.exists && isImagePath(path)) void call<string | null>('file.image', path).then(setPreview, () => undefined)
+  }, [info?.exists, path])
+  // Si se rechazó o no llegó a crearse, no hay nada que abrir.
+  if (!info?.exists) return null
+  const folder = path.slice(0, path.length - fileName(path).length).replace(/\/$/, '')
+  return (
+    <div className="flex items-center gap-3 rounded-xl border border-line bg-panel p-2.5">
+      {preview ? (
+        <img src={preview} alt="" className="h-10 w-10 shrink-0 rounded-md border border-line object-cover" />
+      ) : (
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-hover text-muted">
+          <Icon name="file" className="h-5 w-5" />
+        </div>
+      )}
+      <button className="min-w-0 flex-1 text-left" onClick={() => void call('file.open', path)} title={`Abrir ${path}`}>
+        <div className="truncate text-[13.5px] font-medium">{fileName(path)}</div>
+        <div className="truncate text-[11.5px] text-faint">
+          {folder.replace(/^\/Users\/[^/]+/, '~')}
+          {info.size ? ` · ${sizeLabel(info.size)}` : ''}
+        </div>
+      </button>
+      <Button variant="ghost" onClick={() => void call('file.reveal', path)} title="Mostrar en el Finder">
+        <Icon name="search" />
+      </Button>
+      <Button variant="secondary" onClick={() => void call('file.open', path)}>
+        Abrir
+      </Button>
+    </div>
+  )
+}
+
+const sizeLabel = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`)
 
 /** El contexto de la tarea, grande y legible: es lo que Claude va a usar. */
 function Context({ item }: { item: Item }) {

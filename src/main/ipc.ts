@@ -1,5 +1,7 @@
 import { dialog, ipcMain, shell, BrowserWindow } from 'electron'
-import { writeFile } from 'node:fs/promises'
+import { readFile, stat, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { isImagePath, localPath, opensSafely } from '@shared/files'
 import { addDays, toDay } from '@shared/dates'
 import { rankItems, scoreItem } from '@shared/priority'
 import { toggleCheck } from '@shared/plan'
@@ -397,9 +399,47 @@ const api: Record<string, (...args: any[]) => unknown> = {
   'approvals.answer': (id: string, approved: boolean, always?: boolean) => answerApproval(id, approved, !!always),
 
   'shell.open': (url: string) => {
-    if (/^https?:\/\//.test(url)) void shell.openExternal(url)
+    if (/^https?:\/\/|^mailto:/.test(url)) void shell.openExternal(url)
     return true
+  },
+
+  // archivos que Claude crea o menciona en el chat
+  'file.info': async (raw: string) => {
+    const p = realPath(raw)
+    const st = p ? await stat(p).catch(() => null) : null
+    return st ? { path: p, exists: true, dir: st.isDirectory(), size: st.size } : { path: p, exists: false, dir: false, size: 0 }
+  },
+  'file.open': async (raw: string) => {
+    const p = realPath(raw)
+    if (!p) throw new Error('No es la ruta de un archivo.')
+    const st = await stat(p).catch(() => null)
+    if (!st) throw new Error('Ese archivo ya no está ahí.')
+    // Lo que ejecutaría algo (apps, órdenes…) solo se enseña en el Finder.
+    if (!st.isDirectory() && !opensSafely(p)) return shell.showItemInFolder(p), true
+    const err = await shell.openPath(p)
+    if (err) throw new Error(err)
+    return true
+  },
+  'file.reveal': (raw: string) => {
+    const p = realPath(raw)
+    if (p) shell.showItemInFolder(p)
+    return true
+  },
+  'file.image': async (raw: string) => {
+    const p = realPath(raw)
+    if (!p || !isImagePath(p)) return null
+    const st = await stat(p).catch(() => null)
+    if (!st?.isFile() || st.size > 15 * 1024 * 1024) return null
+    const ext = p.split('.').pop()!.toLowerCase()
+    const mime = ext === 'svg' ? 'image/svg+xml' : ext === 'jpg' ? 'image/jpeg' : `image/${ext}`
+    return `data:${mime};base64,${(await readFile(p)).toString('base64')}`
   }
+}
+
+/** La ruta de verdad, con «~» cambiado por tu carpeta de usuario. */
+function realPath(raw: string): string | null {
+  const p = localPath(raw)
+  return p ? p.replace(/^~(?=\/)/, homedir()) : null
 }
 
 export function registerIpc(): void {

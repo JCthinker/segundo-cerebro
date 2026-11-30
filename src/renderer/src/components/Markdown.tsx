@@ -1,67 +1,128 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import { fileName, isImagePath, localPath } from '@shared/files'
+import { call } from '../api'
+import { Icon } from './ui'
 
-/** Markdown mínimo (títulos, listas, párrafos, negrita, código) sin HTML crudo. */
+/**
+ * Markdown completo, como en la app de Claude: títulos, listas, tablas, código, citas, enlaces e imágenes.
+ * Los enlaces a archivos de tu Mac se convierten en botones que los abren. Nunca pinta HTML crudo.
+ */
 export function Markdown({ text }: { text: string }) {
-  const out: ReactNode[] = []
-  const lines = text.split('\n')
-  let list: { ordered: boolean; items: string[] } | null = null
-  let para: string[] = []
-
-  const flushPara = () => {
-    if (para.length) out.push(<p key={out.length}>{inline(para.join(' '))}</p>)
-    para = []
-  }
-  const flushList = () => {
-    if (list) {
-      const items = list.items.map((t, i) => <li key={i}>{inline(t)}</li>)
-      out.push(list.ordered ? <ol key={out.length}>{items}</ol> : <ul key={out.length}>{items}</ul>)
-    }
-    list = null
-  }
-
-  for (const raw of lines) {
-    const line = raw.trimEnd()
-    const h = line.match(/^(#{1,3})\s+(.*)$/)
-    const ul = line.match(/^\s*[-*]\s+(.*)$/)
-    const ol = line.match(/^\s*\d+[.)]\s+(.*)$/)
-    if (h) {
-      flushPara()
-      flushList()
-      const Tag = (`h${h[1].length}` as 'h1' | 'h2' | 'h3')
-      out.push(<Tag key={out.length} id={slug(h[2])}>{inline(h[2])}</Tag>)
-    } else if (ul || ol) {
-      flushPara()
-      const ordered = !!ol
-      if (!list || list.ordered !== ordered) {
-        flushList()
-        list = { ordered, items: [] }
-      }
-      list.items.push((ul ?? ol)![1])
-    } else if (!line.trim()) {
-      flushPara()
-      flushList()
-    } else {
-      flushList()
-      para.push(line)
-    }
-  }
-  flushPara()
-  flushList()
-  return <div className="md">{out}</div>
+  return (
+    <div className="md">
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={COMPONENTS} urlTransform={(url) => (localPath(url) ? url : defaultUrlTransform(url))}>
+        {text}
+      </ReactMarkdown>
+    </div>
+  )
 }
 
-function inline(s: string): ReactNode[] {
-  const parts = s.split(/(\*\*[^*]+\*\*|`[^`]+`)/g)
-  return parts.map((p, i) =>
-    p.startsWith('**') && p.endsWith('**') ? (
-      <strong key={i}>{p.slice(2, -2)}</strong>
-    ) : p.startsWith('`') && p.endsWith('`') ? (
-      <code key={i} className="rounded bg-hover px-1 text-[0.9em]">
-        {p.slice(1, -1)}
-      </code>
-    ) : (
-      p
+/** El texto plano de un trozo del árbol (para los ids de los títulos y para copiar código). */
+type HastNode = { type: string; value?: string; children?: HastNode[] }
+function textOf(node?: HastNode): string {
+  if (!node) return ''
+  if (node.type === 'text') return node.value ?? ''
+  return (node.children ?? []).map(textOf).join('')
+}
+
+const heading =
+  (Tag: 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6') =>
+  ({ node, children }: { node?: unknown; children?: ReactNode }) => <Tag id={slug(textOf(node as HastNode))}>{children}</Tag>
+
+const COMPONENTS: Components = {
+  h1: heading('h1'),
+  h2: heading('h2'),
+  h3: heading('h3'),
+  h4: heading('h4'),
+  h5: heading('h5'),
+  h6: heading('h6'),
+  a: ({ href, children }) => {
+    const path = localPath(href)
+    if (path) return <FileLink path={path}>{children}</FileLink>
+    return (
+      <a
+        href={href}
+        title={href}
+        onClick={(e) => {
+          e.preventDefault()
+          if (href) void call('shell.open', href)
+        }}
+      >
+        {children}
+      </a>
     )
+  },
+  code: ({ children }) => {
+    const text = String(children ?? '')
+    const path = localPath(text)
+    if (path) return <FileLink path={path} />
+    return <code className="md-code">{children}</code>
+  },
+  pre: ({ node }) => <CodeBlock node={node as HastNode} />,
+  table: ({ children }) => (
+    <div className="md-table">
+      <table>{children}</table>
+    </div>
+  ),
+  img: ({ src, alt }) => <Picture src={typeof src === 'string' ? src : ''} alt={alt ?? ''} />
+}
+
+/** Un bloque de código con su lenguaje y un botón para copiarlo. */
+function CodeBlock({ node }: { node: HastNode }) {
+  const code = node.children?.[0] as (HastNode & { properties?: { className?: string[] } }) | undefined
+  const text = textOf(code).replace(/\n$/, '')
+  const lang = code?.properties?.className?.find((c) => c.startsWith('language-'))?.slice('language-'.length)
+  const [copied, setCopied] = useState(false)
+  return (
+    <div className="md-pre">
+      <div className="flex items-center justify-between border-b border-line px-3 py-1 text-[11.5px] text-faint">
+        <span>{lang ?? 'texto'}</span>
+        <button
+          className="flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-hover hover:text-ink"
+          onClick={() => {
+            void navigator.clipboard.writeText(text)
+            setCopied(true)
+            setTimeout(() => setCopied(false), 1500)
+          }}
+        >
+          <Icon name={copied ? 'check' : 'file'} className="h-3 w-3" /> {copied ? 'Copiado' : 'Copiar'}
+        </button>
+      </div>
+      <pre>
+        <code>{text}</code>
+      </pre>
+    </div>
+  )
+}
+
+/** Una imagen: de internet, pegada, o un archivo de tu Mac (que se lee por la app). */
+function Picture({ src, alt }: { src: string; alt: string }) {
+  const path = localPath(src)
+  const [data, setData] = useState<string | null>(null)
+  useEffect(() => {
+    if (path && isImagePath(path)) void call<string | null>('file.image', path).then(setData, () => setData(null))
+  }, [path])
+  if (path) {
+    if (!data) return <FileLink path={path}>{alt || undefined}</FileLink>
+    return (
+      <button className="block" onClick={() => void call('file.open', path)} title={`Abrir ${fileName(path)}`}>
+        <img src={data} alt={alt} className="max-h-80 max-w-full rounded-lg border border-line" />
+      </button>
+    )
+  }
+  if (!/^(https?:|data:image\/)/.test(src)) return alt ? <span>{alt}</span> : null
+  return <img src={src} alt={alt} className="max-h-80 max-w-full rounded-lg border border-line" />
+}
+
+/** Un archivo de tu Mac dentro del texto: un clic lo abre. */
+export function FileLink({ path, children }: { path: string; children?: ReactNode }) {
+  return (
+    <button className="md-file" onClick={() => void call('file.open', path).catch(() => call('file.reveal', path))} title={`Abrir ${path}`}>
+      <Icon name="file" className="h-3.5 w-3.5" />
+      <span>{children ?? fileName(path)}</span>
+    </button>
   )
 }
 
