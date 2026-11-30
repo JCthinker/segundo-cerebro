@@ -50,13 +50,13 @@ export function hiddenFlow(): Record<string, string> {
 }
 
 /** «Ahora no» la oculta hasta mañana; «No hace falta», dos semanas; «Hecho», tres días. */
-export function hideFlow(key: string, how: 'later' | 'notNeeded' | 'done', title: string): void {
+export function hideFlow(key: string, how: 'later' | 'notNeeded' | 'done', title: string, reason?: string): void {
   const today = toDay(new Date())
   const until = addDays(today, how === 'later' ? 1 : how === 'done' ? 3 : 14)
   const map = Object.fromEntries(Object.entries(hiddenFlow()).filter(([, d]) => d > today))
   map[key] = until
   db.setSetting(HIDDEN, JSON.stringify(map))
-  if (how === 'notNeeded') learn('flujo', `Dijo que no hacía falta: «${title}»`)
+  if (how === 'notNeeded') learn('flujo', `Dijo que no hacía falta: «${title}»${reason?.trim() ? `. Motivo: ${reason.trim()}` : ''}`)
   if (how === 'later') {
     // Aplazar una vez es normal; si lo aplaza varias veces, Claude lo está proponiendo a destiempo.
     const counts = readJson<Record<string, number>>(LATER, {})

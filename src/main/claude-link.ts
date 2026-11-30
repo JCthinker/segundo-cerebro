@@ -2,6 +2,7 @@ import { createServer } from 'node:http'
 import * as db from './db'
 import { dataChanged } from './events'
 import { handleRpc, isAllowedRequest, type RpcTool } from '../shared/mcp-rpc'
+import { currentFlow, hideCurrentFlow } from './flow-now'
 import { itemPatchFromClaude } from '../shared/item-status'
 import { KIND_LABEL, type Item, type ItemStatus } from '../shared/types'
 
@@ -55,6 +56,33 @@ function tools(): RpcTool[] {
         const item = db.getItem(String(a.id))
         if (!item) throw new Error('No existe esa tarea')
         return { ...summary(item), fragmento: item.sourceSnippet, notas: db.listItemNotes(item.id).map((n) => ({ fecha: n.createdAt, texto: n.text })) }
+      }
+    },
+    {
+      name: 'listar_avisos',
+      description: 'Lista los avisos del flujo de producto que se ven en la sección «Tareas» del dashboard: los calcula la app desde Jira o los propone Claude cada mañana. No están en listar_tareas.',
+      inputSchema: { type: 'object', properties: {} },
+      run: () => currentFlow().map((f) => ({ clave: f.key, titulo: f.title, porque: f.why, jira: f.ref, propuestoPorClaude: f.key.startsWith('ai:') }))
+    },
+    {
+      name: 'quitar_aviso',
+      description: 'Quita avisos del flujo de producto del dashboard. como: "no_hace_falta" (dos semanas; la app aprende el motivo), "ahora_no" (hasta mañana) o "hecho".',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          claves: { type: 'array', items: { type: 'string' }, description: 'Las claves de listar_avisos' },
+          como: { type: 'string', enum: ['no_hace_falta', 'ahora_no', 'hecho'] },
+          motivo: { type: 'string' }
+        },
+        required: ['claves', 'como']
+      },
+      run: (a) => {
+        const how = a.como === 'ahora_no' ? 'later' : a.como === 'hecho' ? 'done' : 'notNeeded'
+        const keys = Array.isArray(a.claves) ? (a.claves as unknown[]).map(String) : []
+        const quitados = keys.map((k) => hideCurrentFlow(k, how, typeof a.motivo === 'string' ? a.motivo : undefined)).filter(Boolean)
+        if (!quitados.length) throw new Error('No encuentro esos avisos en el dashboard')
+        dataChanged('brief')
+        return { quitados }
       }
     },
     {

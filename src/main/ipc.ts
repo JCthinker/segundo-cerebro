@@ -22,7 +22,7 @@ import { appendToSection, suggestRules } from './agent/suggest-rules'
 import { capture, connectorEventsSourceId, importFile, importTranscript, isCalendarConnector, syncConnectorCalendars, syncIcs, syncMcpSource } from './sources'
 import { shortcutLabel } from './shortcut'
 import { checkForUpdate, installNow, updateStatus } from './updater'
-import { flowSignals, mergeFlow } from '@shared/flow'
+import { currentFlow } from './flow-now'
 import { MEETING_LABEL, meetingType, prepFromJira } from '@shared/meetings'
 import { lastNewsAt, newsRunning, retargetItem, reviewNews } from './novedades'
 import { currentMeasures, planMeasurements, recordMeasure, setMeasureDate } from './measure'
@@ -30,7 +30,7 @@ import { addRoadNotes, listRoadNotes, markRoadNote } from './roadlog'
 import { nextStepFor, stagePath } from '@shared/initiative'
 import { sprintRowFor } from '@shared/sprint'
 import { meetingNoteIds, noteForMeeting, reviewNote, type ReviewEntry } from './meetings'
-import { forgetLesson, hiddenFlow, hideFlow, learn, lessonsSinceSuggest, listLessons, markSuggested } from './learning'
+import { forgetLesson, hideFlow, learn, lessonsSinceSuggest, listLessons, markSuggested } from './learning'
 import { getSnapshot, guessJira, jiraConnector, jiraPrefs, jiraProjects, jiraSyncing, lastJiraError, saveJiraPrefs, syncJira } from './jira'
 
 /** Llamadas que usan la IA: anotan el estado de la conexión. */
@@ -75,16 +75,14 @@ function todayView(): TodayView {
     events,
     brief,
     pastEvents,
-    flow: mergeFlow(flowSignals(getSnapshot(), events, new Date(), measuresForFlow()), brief?.flow, hiddenFlow(), date),
+    flow: currentFlow(),
     weeklyAnswered: !!brief && db.getSetting('weekly.answered') === brief.generatedAt,
     meetings: meetingInfo(events),
     lessonsNew: lessonsSinceSuggest()
   }
 }
 
-export function measuresForFlow() {
-  return currentMeasures().map((m) => ({ key: m.key, title: m.title, url: m.url, kpi: m.plan.kpi, due: m.due }))
-}
+export { measuresForFlow } from './flow-now'
 
 function meetingInfo(events: CalendarEvent[]): Record<string, MeetingInfo> {
   const snap = getSnapshot()

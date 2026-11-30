@@ -35,6 +35,11 @@ describe('lo que Claude aprende', () => {
     expect(Object.keys(hiddenFlow())).toEqual(['tasks:ROAD-1'])
     expect(listLessons().length).toBe(before + 1)
   })
+
+  it('si Claude lo quita con un motivo, el motivo queda aprendido', () => {
+    hideFlow('ai:revisar-okr', 'notNeeded', 'Revisar los OKR', 'eso lo lleva dirección')
+    expect(listLessons().at(-1)!.text).toBe('Dijo que no hacía falta: «Revisar los OKR». Motivo: eso lo lleva dirección')
+  })
 })
 
 describe('«Ahora no» repetido', () => {

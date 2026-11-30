@@ -3,8 +3,10 @@ import { agentEnv } from './client'
 import { createSdkMcpServer, tool, type McpServerConfig, type SdkMcpToolDefinition } from '@anthropic-ai/claude-agent-sdk'
 import { z } from 'zod'
 import * as db from '../db'
+import { dataChanged } from '../events'
 import { getSettings } from '../settings'
 import { itemPatchFromClaude } from '../../shared/item-status'
+import { currentFlow, hideCurrentFlow } from '../flow-now'
 
 const json = (v: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(v, null, 2) }] })
 
@@ -38,6 +40,12 @@ export function cerebroServer(opts: { allowWrites: boolean; onChange?: () => voi
         )
       }
     ),
+    tool(
+      'list_flow',
+      'Lista los avisos del flujo de producto que se ven ahora en la sección «Tareas» del dashboard (calculados desde Jira o propuestos por Claude en el brief). Devuelve key, título, porqué y clave de Jira.',
+      {},
+      async () => json(currentFlow().map((f) => ({ key: f.key, title: f.title, why: f.why, jira: f.ref, proposedByClaude: f.key.startsWith('ai:') })))
+    ),
     tool('get_workflow', 'Lee la página «Mi flujo» del usuario: sus prioridades, reglas, personas clave y permisos.', {}, async () =>
       json({ markdown: db.getWorkflow().markdown })
     ),
@@ -69,6 +77,26 @@ export function cerebroServer(opts: { allowWrites: boolean; onChange?: () => voi
           })
           opts.onChange?.()
           return json({ ok: true, id: item.id })
+        }
+      ),
+      tool(
+        'hide_flow',
+        'Quita del dashboard avisos del flujo de producto (los de list_flow). how: "notNeeded" si no tiene sentido (dos semanas, y la app aprende el motivo para no volver a proponerlo), "later" para aplazar a mañana, "done" si ya está hecho.',
+        {
+          keys: z.array(z.string()).min(1).describe('Las key de list_flow'),
+          how: z.enum(['notNeeded', 'later', 'done']),
+          reason: z.string().optional().describe('Por qué, en palabras del usuario')
+        },
+        async ({ keys, how, reason }) => {
+          const hidden: string[] = []
+          const missing: string[] = []
+          for (const k of keys) {
+            const t = hideCurrentFlow(k, how, reason)
+            if (t) hidden.push(t)
+            else missing.push(k)
+          }
+          if (hidden.length) dataChanged('brief')
+          return json({ hidden, ...(missing.length ? { notFound: missing } : {}) })
         }
       ),
       tool(

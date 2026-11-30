@@ -1,3 +1,4 @@
+import { LINK_GUIDE } from './app-guide'
 /**
  * Lo mínimo del protocolo MCP (JSON-RPC) para que Claude Code / Claude Desktop
  * puedan usar la app como conector. Sin dependencias: solo traduce mensajes.
@@ -28,7 +29,7 @@ export function handleRpc(msg: RpcMessage, tools: RpcTool[]): RpcReply | null {
         protocolVersion: typeof msg.params?.protocolVersion === 'string' ? msg.params.protocolVersion : MCP_PROTOCOL,
         capabilities: { tools: {} },
         serverInfo: { name: 'segundo-cerebro', version: '1.0.0' },
-        instructions: 'Tareas, encargos, entregas y decisiones del usuario en su app Segundo Cerebro. Antes de borrar, confirma con el usuario qué tarea es.'
+        instructions: LINK_GUIDE
       })
     case 'ping':
       return ok(msg.id, {})
