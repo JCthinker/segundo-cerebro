@@ -103,19 +103,22 @@ export interface Incoming {
 export function ChatPanel({
   item,
   initialGoal,
+  initialRun,
   incoming,
   onClose,
   onNew
 }: {
   item: Item | null
   initialGoal?: string
+  /** Una conversación anterior que se abre para leerla o seguirla. */
+  initialRun?: ActionRun
   incoming?: Incoming | null
   onClose: () => void
   onNew: () => void
 }) {
   const [text, setText] = useState(initialGoal ?? '')
   const [draftsOnly, setDraftsOnly] = useState(false)
-  const [run, setRun] = useState<ActionRun | null>(null)
+  const [run, setRun] = useState<ActionRun | null>(initialRun ?? null)
   const [approvals, setApprovals] = useState<ApprovalRequest[]>([])
   const bottom = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -184,7 +187,7 @@ export function ChatPanel({
       {/* Cabecera */}
       <div className="flex items-center gap-2 border-b border-line px-4 pt-10 pb-3">
         <Icon name="sparkles" className="text-clay" />
-        <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold">{item ? item.title : 'Claude'}</h2>
+        <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold">{item ? item.title : run && initialRun ? run.goal : 'Claude'}</h2>
         {status ? <Pill tone={status.tone}>{status.label}</Pill> : null}
         {run ? (
           <button className="rounded-lg p-1.5 text-muted hover:bg-hover hover:text-ink" onClick={onNew} title="Nueva conversación (la de ahora queda en el Historial)">

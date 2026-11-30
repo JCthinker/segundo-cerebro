@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { AiStatus, Item, Settings as S } from '@shared/types'
+import type { ActionRun, AiStatus, Item, Settings as S } from '@shared/types'
 import { call, useData, useEvent } from './api'
 import { NavContext, type Page } from './nav'
 import { ApprovalHost } from './components/ApprovalHost'
@@ -46,7 +46,7 @@ export function App() {
   const [page, setPage] = useState<Page>('today')
   const [param, setParam] = useState<string | null>(null)
   // La conversación con Claude, en el panel de la derecha. «key» cambia al empezar una nueva.
-  const [chat, setChat] = useState<{ item: Item | null; goal?: string; key: number } | null>(null)
+  const [chat, setChat] = useState<{ item: Item | null; goal?: string; run?: ActionRun; key: number } | null>(null)
   const [incoming, setIncoming] = useState<Incoming | null>(null)
   const newChat = (item: Item | null, goal?: string) => {
     setIncoming(null)
@@ -96,6 +96,13 @@ export function App() {
     talk: (text: string) => {
       if (!chat) setChat({ item: null, key: Date.now() })
       setIncoming({ text, n: Date.now() })
+    },
+    openChat: (runId: string) => {
+      void call<ActionRun | null>('runs.get', runId).then((run) => {
+        if (!run) return
+        setIncoming(null)
+        setChat({ item: null, run, key: Date.now() })
+      })
     },
     editItem: (item: Item | null, defaults?: Partial<Item>) => setEditing({ item, defaults }),
     openInitiative: (key: string) => setSheet(key)
@@ -181,6 +188,7 @@ export function App() {
             key={chat.key}
             item={chat.item}
             initialGoal={chat.goal}
+            initialRun={chat.run}
             incoming={incoming}
             onClose={() => setChat(null)}
             onNew={() => newChat(null)}

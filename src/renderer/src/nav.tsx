@@ -11,6 +11,8 @@ export interface Nav {
   resolve: (item: Item | null, goal?: string) => void
   /** Le manda un mensaje a Claude en el panel de la derecha (lo abre si hace falta). */
   talk: (text: string) => void
+  /** Abre en el panel de la derecha una conversación anterior, para leerla o seguirla. */
+  openChat: (runId: string) => void
   editItem: (item: Item | null, defaults?: Partial<Item>) => void
   /** Abre la ficha de una iniciativa de ROAD. */
   openInitiative: (key: string) => void

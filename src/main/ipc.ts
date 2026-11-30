@@ -15,6 +15,7 @@ import { parsePermissions } from '@shared/permissions'
 import { dayRange, generateBrief } from './agent/brief'
 import { extractToInbox } from './agent/extract'
 import { chatClose, chatSend, chatStart, chatStop } from './agent/chat'
+import { pastChats } from '../shared/chats'
 import { claudeUsage } from './agent/usage'
 import { answerApproval } from './agent/permissions-gate'
 import { appendToSection, suggestRules } from './agent/suggest-rules'
@@ -392,6 +393,7 @@ const api: Record<string, (...args: any[]) => unknown> = {
   'chat.stop': (runId: string) => chatStop(runId),
   'chat.close': (runId: string) => chatClose(runId),
   'runs.list': () => db.listRuns(),
+  'chats.list': () => pastChats(db.listRuns(200)),
   'history.get': () => buildHistory(db.listItems({ status: ['done', 'dismissed'] }), db.listRuns(1000)),
   'runs.get': (id: string) => db.getRun(id),
   'approvals.answer': (id: string, approved: boolean, always?: boolean) => answerApproval(id, approved, !!always),

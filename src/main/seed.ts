@@ -1,5 +1,6 @@
 import { addDays, toDay } from '@shared/dates'
 import * as db from './db'
+import type { RunLogEntry } from '@shared/types'
 
 /** Plantilla de Mi flujo para quien empieza de cero. */
 export const WORKFLOW_TEMPLATE = `# Cómo trabajo
@@ -127,6 +128,22 @@ Pablo duda de la estimación de FP-210, hay que revisarla con él.`
     ev('demo-g1', 'Grooming', at(3, 10), at(3, 11), ['Pablo', 'Sara', 'Iker', 'Nora', 'Dani'])
   ])
   db.markSourceSynced(src.id, null)
+
+  // Un par de conversaciones con Claude, para ver «Conversaciones anteriores».
+  const chat = (goal: string, when: string, lines: [RunLogEntry['type'], string][]) => {
+    const r = db.createRun(null, goal, 'normal', 'done')
+    for (const [type, text] of lines) db.appendRunLog(r.id, { at: when, type, text })
+  }
+  chat('¿Qué tengo que preparar para mañana?', at(-1, 18), [
+    ['user', '¿Qué tengo que preparar para mañana?'],
+    ['result', 'Mañana tienes el **Sprint planning** a las 10:00. Te conviene llevar escrito el KPI de ROAD-15, que sigue pendiente.']
+  ])
+  chat('Le dije a Ana que el jueves le mando el informe', at(-2, 11), [
+    ['user', 'Le dije a Ana que el jueves le mando el informe'],
+    ['result', 'Apuntado: «Mandar el informe a Ana», para el jueves.'],
+    ['user', 'Gracias'],
+    ['result', '¡De nada!']
+  ])
 }
 
 /** Documento TipTap mínimo a partir de texto plano (un párrafo por línea). */

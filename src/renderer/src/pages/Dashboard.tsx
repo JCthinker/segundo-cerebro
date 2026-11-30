@@ -4,6 +4,7 @@ import { formatDayLong, parseDay, toDay } from '@shared/dates'
 import { isDone, planDays, todayIds, type DayPlan, type PlanEntry } from '@shared/plan'
 import { placeByMeeting } from '@shared/meetings'
 import { itemTag, TAG_LABEL } from '@shared/tags'
+import type { PastChat } from '@shared/chats'
 import { call, useAction, useData } from '../api'
 import { CheckButton, ItemRow, RowActions, TagLabel } from '../components/ItemRow'
 import { Button, Card, ErrorNote, Icon, inputCls, SectionLabel, textareaCls } from '../components/ui'
@@ -97,6 +98,7 @@ export function Dashboard({ ai, shortcut }: { ai: AiStatus | null; shortcut: str
       {brief ? <p className="font-voice mb-4 text-[16px] leading-relaxed text-muted">{brief.summary}</p> : null}
 
       <QuickBox ai={ai} shortcut={shortcut} />
+      <PastChats />
 
       {data.lessonsNew >= 5 ? (
         <button className="mt-2 flex items-center gap-1.5 text-[12.5px] text-muted hover:text-ink" onClick={() => go('notes', 'mi-flujo')}>
@@ -259,6 +261,41 @@ function QuickBox({ ai, shortcut }: { ai: AiStatus | null; shortcut: string | nu
       <ErrorNote>{note.error || fromFile.error}</ErrorNote>
       {msg ? <p className="mt-2 px-1 text-[13px] text-success">{msg}</p> : null}
     </Card>
+  )
+}
+
+/** Debajo de la caja: las conversaciones anteriores con Claude, para releerlas o seguirlas en el panel de la derecha. */
+function PastChats() {
+  const { openChat } = useNav()
+  const [open, setOpen] = useState(false)
+  const [all, setAll] = useState(false)
+  const { data: chats } = useData<PastChat[]>('chats.list', [], ['runs'])
+  if (!chats?.length) return null
+  const shown = all ? chats : chats.slice(0, 8)
+  return (
+    <div className="mt-1.5 mb-4">
+      <button className="flex items-center gap-1.5 px-1 text-[12.5px] text-muted hover:text-ink" onClick={() => setOpen(!open)}>
+        <Icon name="history" className="h-3.5 w-3.5" />
+        Conversaciones anteriores ({chats.length})
+        <Icon name="chevron" className={`h-3 w-3 transition-transform ${open ? 'rotate-90' : ''}`} />
+      </button>
+      {open ? (
+        <div className="mt-1.5 rounded-xl border border-line bg-raised">
+          {shown.map((c) => (
+            <button key={c.id} onClick={() => openChat(c.id)} className="flex w-full items-center gap-3 border-b border-line px-4 py-2 text-left last:border-0 hover:bg-hover">
+              <Icon name="sparkles" className="h-3.5 w-3.5 shrink-0 text-clay" />
+              <span className="min-w-0 flex-1 truncate text-[13.5px]">{c.title}</span>
+              <span className="shrink-0 text-[12px] text-faint first-letter:uppercase">{c.when}</span>
+            </button>
+          ))}
+          {chats.length > shown.length ? (
+            <button className="w-full px-4 py-2 text-left text-[12.5px] text-muted hover:text-ink" onClick={() => setAll(true)}>
+              Ver las {chats.length - shown.length} más antiguas
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
   )
 }
 
