@@ -4,7 +4,7 @@
  */
 export const APP_GUIDE = `<como_funciona_la_app>
 El dashboard (lo que el usuario ve al abrir la app) tiene:
-- «Lo que toca esta semana» y un resumen del día: los escribe Claude cada mañana (el brief).
+- «Lo que toca esta semana»: lo escribe Claude cada mañana (el brief). Ya no se muestra un resumen del día; si lo quiere, lo pedirá en el chat.
 - «Tareas»: una sola lista que mezcla DOS cosas distintas, aunque se vean igual:
   1. Avisos del flujo de producto (etiqueta «Producto»). No están guardados en su lista: la app los calcula mirando Jira (iniciativas ROAD y tareas FP: falta crear tareas FP, falta la épica, discovery sin desarrollador, poco backlog, medir lo lanzado…). Además, el brief de cada mañana puede añadir hasta dos propuestas de Claude (su clave empieza por «ai:»). Cuando el usuario habla de «tareas que ha propuesto Claude» o de tareas de producto que no tienen sentido, casi siempre son estas.
      Se ven con list_flow y se quitan con hide_flow: «notNeeded» (no hace falta: desaparece dos semanas y la app aprende el motivo), «later» (ahora no: hasta mañana) o «done» (ya está hecho). Los de Jira vuelven a salir si Jira sigue igual pasado ese tiempo; para que no vuelvan, hay que arreglarlo en Jira.

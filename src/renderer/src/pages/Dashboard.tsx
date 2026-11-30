@@ -95,7 +95,6 @@ export function Dashboard({ ai, shortcut }: { ai: AiStatus | null; shortcut: str
       <ErrorNote>{gen.error}</ErrorNote>
 
       {brief?.weekly ? <Weekly text={brief.weekly} answered={data.weeklyAnswered} /> : null}
-      {brief ? <p className="font-voice mb-4 text-[16px] leading-relaxed text-muted">{brief.summary}</p> : null}
 
       <QuickBox ai={ai} shortcut={shortcut} />
       <PastChats />
