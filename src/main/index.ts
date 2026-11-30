@@ -10,6 +10,7 @@ import { enabledConnectorNames } from './agent/connectors'
 import { agentEnv } from './agent/client'
 import { registerCaptureShortcut } from './shortcut'
 import { startUpdater } from './updater'
+import { startClaudeLink } from './claude-link'
 
 const here = import.meta.dirname
 
@@ -101,6 +102,7 @@ app.whenReady().then(() => {
   registerCaptureShortcut(toggleCapture)
   if (!demo) startScheduler()
   startUpdater()
+  startClaudeLink()
   // Busca ya las conexiones de claude.ai para que la primera pregunta no tenga que esperar.
   setTimeout(() => {
     try {
