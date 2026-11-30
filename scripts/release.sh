@@ -4,6 +4,7 @@
 #
 #   npm run release                       # sube la versión (0.1.3 → 0.1.4)
 #   npm run release -- "Qué ha cambiado"  # con notas
+#   RELEASE_BUMP=minor npm run release -- "…"  # cambio grande (0.1.9 → 0.2.0)
 #
 # Se compila desde una copia limpia de lo que está guardado en git (HEAD),
 # así nunca se publica un cambio a medias.
@@ -16,7 +17,9 @@ gh auth status >/dev/null 2>&1 || { echo "Falta iniciar sesión en GitHub: gh au
 git diff --quiet HEAD -- package.json package-lock.json || { echo "package.json tiene cambios sin guardar. Guárdalos antes de publicar."; exit 1; }
 
 # 1. Nueva versión: solo se toca package.json / package-lock.json y se guarda en git.
-npm version patch --no-git-tag-version >/dev/null
+BUMP="${RELEASE_BUMP:-patch}"
+[[ "$BUMP" =~ ^(patch|minor|major)$ ]] || { echo "RELEASE_BUMP tiene que ser patch, minor o major"; exit 1; }
+npm version "$BUMP" --no-git-tag-version >/dev/null
 VER=$(node -p "require('./package.json').version")
 git add package.json package-lock.json
 git commit -q -m "Versión $VER" -- package.json package-lock.json

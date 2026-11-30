@@ -41,6 +41,12 @@ Si en esta versión entran varios cambios desde la anterior, júntalos. Para ver
 npm run release -- "Notas de la versión"
 ```
 
+Si es un cambio grande (cambia cómo se ve o se usa la app, o él lo pide), sube el segundo número (0.1.x → 0.2.0):
+
+```bash
+RELEASE_BUMP=minor npm run release -- "Notas de la versión"
+```
+
 El script (`scripts/release.sh`) hace el resto: sube el número de versión, lo guarda en GitHub, compila desde una copia limpia y crea la Release con el `.zip`. Tarda unos minutos, así que lánzalo en segundo plano si hace falta.
 
 Si falla por la sesión de GitHub (`gh auth login`), explícale al usuario en llano que tiene que iniciar sesión en GitHub una vez y dale el comando en un bloque `bash`.
