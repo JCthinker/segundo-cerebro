@@ -94,7 +94,6 @@ export function Dashboard({ ai, shortcut }: { ai: AiStatus | null; shortcut: str
       </div>
       <ErrorNote>{gen.error}</ErrorNote>
 
-      {brief?.weekly ? <Weekly text={brief.weekly} answered={data.weeklyAnswered} /> : null}
 
       <QuickBox ai={ai} shortcut={shortcut} />
       <PastChats />
@@ -444,45 +443,6 @@ function Meeting({ e, checklist, info, tasks }: { e: CalendarEvent; checklist?: 
       )}
       <ErrorNote>{openNote.error}</ErrorNote>
     </div>
-  )
-}
-
-/** «Lo que toca esta semana»: la lectura de Claude, que puedes aceptar o corregir. */
-function Weekly({ text, answered }: { text: string; answered: boolean }) {
-  const [why, setWhy] = useState<string | null>(null)
-  const react = useAction((agree: boolean, reason?: string) => call('brief.react', agree, reason))
-  return (
-    <Card className="mb-4 border-clay/30 bg-clay/5 px-5 py-4">
-      <div className="mb-1 flex items-center gap-1.5 text-[11.5px] font-medium tracking-wide text-clay uppercase">
-        <Icon name="sparkles" className="h-3.5 w-3.5" /> Lo que toca esta semana
-      </div>
-      <p className="font-voice text-[16px] leading-relaxed">{text}</p>
-      {answered ? null : why === null ? (
-        <div className="mt-3 flex gap-2">
-          <Button size="sm" variant="ghost" busy={react.busy} onClick={() => react.run(true)}>
-            <Icon name="check" /> De acuerdo
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => setWhy('')}>
-            No lo veo así
-          </Button>
-        </div>
-      ) : (
-        <div className="mt-3 flex gap-2">
-          <input
-            autoFocus
-            className={inputCls}
-            value={why}
-            onChange={(e) => setWhy(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && why.trim() && react.run(false, why)}
-            placeholder="¿Qué es lo importante esta semana? Claude lo tendrá en cuenta"
-          />
-          <Button size="sm" variant="primary" busy={react.busy} disabled={!why.trim()} onClick={() => react.run(false, why)}>
-            Enviar
-          </Button>
-        </div>
-      )}
-      <ErrorNote>{react.error}</ErrorNote>
-    </Card>
   )
 }
 
