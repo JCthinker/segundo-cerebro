@@ -33,9 +33,14 @@ export function jiraPrefs(): JiraPrefs {
   }
 }
 
-/** Guarda cómo quieres ver Jira. Devuelve true si hay que volver a leerlo (cambian proyectos o filtro). */
-export function saveJiraPrefs(p: JiraPrefs): boolean {
+/**
+ * Guarda cómo quieres ver Jira. Solo cambia lo que llega: el resto se queda como estaba guardado,
+ * así un cambio hecho con la pantalla aún sin refrescar no deshace otro (p. ej. volver a «Status»).
+ * Devuelve true si hay que volver a leerlo (cambian proyectos o filtro).
+ */
+export function saveJiraPrefs(patch: Partial<JiraPrefs>): boolean {
   const before = jiraPrefs()
+  const p: JiraPrefs = { ...before, ...patch }
   const clean: JiraPrefs = {
     road: p.road.trim().toUpperCase() || 'ROAD',
     fp: p.fp.trim().toUpperCase() || 'FP',
@@ -44,7 +49,7 @@ export function saveJiraPrefs(p: JiraPrefs): boolean {
     aliases: p.aliases,
     groupBy: GROUP_OPTIONS.some((g) => g.id === p.groupBy) ? p.groupBy : 'status',
     groupField: (p.groupField ?? '').trim(),
-    hiddenCols: p.hiddenCols ?? {},
+    hiddenCols: { ...before.hiddenCols, ...patch.hiddenCols },
     sortField: (p.sortField ?? '').trim(),
     sortDesc: !!p.sortDesc,
     view: p.view === 'list' ? 'list' : 'board'

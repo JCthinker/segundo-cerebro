@@ -31,7 +31,12 @@ export function Jira() {
   const { data, error } = useData<JiraView>('jira.get', [], ['jira'])
   const { go, openInitiative } = useNav()
   const sync = useAction(() => call('jira.sync'))
-  const savePrefs = (patch: Partial<JiraPrefs>) => data && void call('jira.savePrefs', { ...data.prefs, ...patch })
+  // Lo que acabas de elegir se ve al momento, sin esperar a que la pantalla se refresque.
+  const [pending, setPending] = useState<Partial<JiraPrefs>>({})
+  const savePrefs = (patch: Partial<JiraPrefs>) => {
+    setPending((x) => ({ ...x, ...patch }))
+    void call('jira.savePrefs', patch)
+  }
   const setView = (view: JiraPrefs['view']) => savePrefs({ view })
   const [picking, setPicking] = useState(false)
   const boardRef = useRef<HTMLDivElement>(null)
@@ -45,11 +50,13 @@ export function Jira() {
     setScreenDetail(`pestaña ${({ road: 'Iniciativas ROAD (tablero por pasos)', sprint: 'Sprint y épicas', measure: 'Mediciones', fp: 'Tareas FP', epics: 'Épicas' } as Record<Tab, string>)[tab]}`)
   }, [tab])
   const snap = data?.snapshot ?? null
-  const groupBy: GroupBy = data?.prefs.groupBy ?? 'status'
+  const prefs: JiraPrefs | undefined = data && { ...data.prefs, ...pending }
+  const groupBy: GroupBy = prefs?.groupBy ?? 'status'
   const board = useMemo(() => (snap ? groupBoard(snap, new Date(), groupBy) : []), [snap, groupBy])
 
   if (error) return <ErrorNote>{error}</ErrorNote>
   if (!data) return null
+  const cur: JiraPrefs = { ...data.prefs, ...pending }
   const busy = data.syncing || sync.busy
 
   const header = (
@@ -75,7 +82,7 @@ export function Jira() {
       }
     />
   )
-  const customize = customizing ? <JiraCustomize prefs={data.prefs} snap={snap} onClose={() => setCustomizing(false)} /> : null
+  const customize = customizing ? <JiraCustomize prefs={cur} snap={snap} onClose={() => setCustomizing(false)} /> : null
 
   if (!data.connector && !snap)
     return (
@@ -114,15 +121,15 @@ export function Jira() {
     )
 
   const cardShown = (c: BoardCard) => matches(`${c.key} ${c.title}`, q) && (!onlyWarn || c.warnings.length > 0)
-  const hidden = hiddenColumns(data.prefs, groupBy)
+  const hidden = hiddenColumns(cur, groupBy)
   const columns = board.filter((col) => !hidden.includes(col.id)).map((col) => ({ ...col, cards: col.cards.filter(cardShown) }))
-  const setHidden = (h: string[]) => savePrefs({ hiddenCols: { ...data.prefs.hiddenCols, [groupBy]: h } })
-  const fieldMissing = groupBy === 'field' && (!data.prefs.groupField || snap.groupField !== data.prefs.groupField)
+  const setHidden = (h: string[]) => savePrefs({ hiddenCols: { ...cur.hiddenCols, [groupBy]: h } })
+  const fieldMissing = groupBy === 'field' && (!cur.groupField || snap.groupField !== cur.groupField)
   const tasks = snap.tasks.filter((t) => t.epicKey !== t.key)
-  const view = data.prefs.view ?? 'board'
+  const view = cur.view ?? 'board'
   // En lista cada iniciativa sale una vez, aunque esté en varias columnas (p. ej. con varios desarrolladores).
   const list = boardList(snap, columns).filter((c, n, all) => all.findIndex((x) => x.key === c.key) === n)
-  const sortField = data.prefs.sortField
+  const sortField = cur.sortField
   const sortNote = sortField
     ? snap.sortField === sortField
       ? `Ordenadas por ${sortField}${snap.sortDesc ? ' (de mayor a menor)' : ''}`
@@ -180,11 +187,11 @@ export function Jira() {
             {groupBy === 'field' ? (
               <input
                 aria-label="Campo de Jira para las columnas"
-                key={data.prefs.groupField}
-                defaultValue={data.prefs.groupField}
+                key={cur.groupField}
+                defaultValue={cur.groupField}
                 placeholder="Nombre del campo, p. ej. Equipo"
                 className={`${inputBase} w-52`}
-                onBlur={(e) => e.target.value.trim() !== data.prefs.groupField && savePrefs({ groupField: e.target.value })}
+                onBlur={(e) => e.target.value.trim() !== cur.groupField && savePrefs({ groupField: e.target.value })}
                 onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
               />
             ) : null}
@@ -247,7 +254,7 @@ export function Jira() {
 
       {tab === 'road' && fieldMissing ? (
         <p className="mb-3 text-[13px] text-muted">
-          {!data.prefs.groupField ? 'Escribe el nombre del campo de Jira con el que quieres las columnas.' : busy ? `Leyendo el campo «${data.prefs.groupField}» de Jira…` : `Pulsa Actualizar para leer el campo «${data.prefs.groupField}».`}
+          {!cur.groupField ? 'Escribe el nombre del campo de Jira con el que quieres las columnas.' : busy ? `Leyendo el campo «${cur.groupField}» de Jira…` : `Pulsa Actualizar para leer el campo «${cur.groupField}».`}
         </p>
       ) : null}
 

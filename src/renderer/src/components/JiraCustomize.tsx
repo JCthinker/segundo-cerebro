@@ -33,7 +33,8 @@ export function JiraCustomize({ prefs, snap, onClose }: { prefs: JiraPrefs; snap
     setNote(g.note)
   })
   const save = useAction(async () => {
-    await call('jira.savePrefs', p)
+    // Solo lo que se edita aquí: las columnas y la vista se eligen en la pantalla y no se tocan.
+    await call('jira.savePrefs', { road: p.road, fp: p.fp, filter: p.filter, aliases: p.aliases, sortField: p.sortField, sortDesc: p.sortDesc })
     onClose()
   })
 

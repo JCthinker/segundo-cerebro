@@ -30,4 +30,16 @@ describe('lector de Jira', () => {
     expect(saveJiraPrefs({ ...jiraPrefs(), groupBy: 'field', groupField: 'Equipo' })).toBe(true)
     expect(saveJiraPrefs({ ...jiraPrefs(), view: 'list' })).toBe(false)
   })
+
+  it('guardar otra cosa no devuelve las columnas a Status', () => {
+    saveJiraPrefs({ groupBy: 'field', groupField: 'Equipo' })
+    // La pantalla aún no se ha refrescado y solo manda lo que cambia.
+    saveJiraPrefs({ view: 'board' })
+    saveJiraPrefs({ hiddenCols: { field: ['Sin valor'] } })
+    saveJiraPrefs({ road: 'ROAD', fp: 'FP', filter: '', aliases: {}, sortField: '', sortDesc: false })
+    const p = jiraPrefs()
+    expect(p.groupBy).toBe('field')
+    expect(p.groupField).toBe('Equipo')
+    expect(p.hiddenCols).toEqual({ quarter: ['Q1 - 2027'], field: ['Sin valor'] })
+  })
 })
