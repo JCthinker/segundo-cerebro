@@ -214,6 +214,60 @@ h1 {
 }
 .tiptap .tableWrapper {
   overflow-x: auto;
+  padding-top: 2px;
+}
+/* Ancho de columnas a mano: se arrastra el borde derecho de una columna */
+.tiptap .column-resize-handle {
+  position: absolute;
+  right: -2px;
+  top: 0;
+  bottom: -2px;
+  width: 4px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.tiptap.resize-cursor,
+.resize-cursor .tiptap {
+  cursor: col-resize;
+}
+/* Botones de la tabla (filas, columnas, borrar) */
+.note-editor {
+  position: relative;
+}
+.table-menu {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.35);
+  z-index: 20;
+}
+.table-menu button {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 12px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.table-menu button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.table-menu button.danger:hover {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+.table-menu-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--line-strong);
+  margin: 0 2px;
 }
 .tiptap p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);

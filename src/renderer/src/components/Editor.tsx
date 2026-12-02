@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { EditorContent, useEditor } from '@tiptap/react'
+import { BubbleMenu } from '@tiptap/react/menus'
 import type { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import TaskList from '@tiptap/extension-task-list'
@@ -27,7 +28,7 @@ export function NoteEditor({
         TaskItem.configure({ nested: true }),
         Placeholder.configure({ placeholder: 'Escribe… Usa # para títulos, - para listas, [] para tareas. Puedes pegar imágenes y tablas.' }),
         Image.configure({ allowBase64: true }),
-        Table.configure({ resizable: false }),
+        Table.configure({ resizable: true, cellMinWidth: 60 }),
         TableRow,
         TableHeader,
         TableCell
@@ -68,7 +69,55 @@ export function NoteEditor({
   editorRef.current = editor
 
   useEffect(() => () => editor?.destroy(), [editor])
-  return <EditorContent editor={editor} />
+  return (
+    <div className="note-editor">
+      <EditorContent editor={editor} />
+      {editor && <TableMenu editor={editor} />}
+    </div>
+  )
+}
+
+/** Botones encima de la tabla en la que está el cursor: añadir o quitar filas y columnas, o borrarla. */
+function TableMenu({ editor }: { editor: Editor }) {
+  const run = (fn: (c: ReturnType<Editor['chain']>) => ReturnType<Editor['chain']>) => fn(editor.chain().focus()).run()
+  return (
+    <BubbleMenu
+      editor={editor}
+      pluginKey="tableMenu"
+      shouldShow={({ editor }) => editor.isEditable && editor.isActive('table')}
+      getReferencedVirtualElement={() => currentTable(editor)}
+      appendTo={() => editor.view.dom.parentElement?.parentElement ?? document.body}
+      options={{ placement: 'top-start', offset: 6, flip: false }}
+      className="table-menu"
+    >
+      <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => run((c) => c.addRowAfter())}>
+        + Fila
+      </button>
+      <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => run((c) => c.deleteRow())}>
+        − Fila
+      </button>
+      <span className="table-menu-sep" />
+      <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => run((c) => c.addColumnAfter())}>
+        + Columna
+      </button>
+      <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => run((c) => c.deleteColumn())}>
+        − Columna
+      </button>
+      <span className="table-menu-sep" />
+      <button type="button" className="danger" onMouseDown={(e) => e.preventDefault()} onClick={() => run((c) => c.deleteTable())}>
+        Borrar tabla
+      </button>
+    </BubbleMenu>
+  )
+}
+
+/** La tabla donde está el cursor, para colocar los botones justo encima. */
+function currentTable(editor: Editor): { getBoundingClientRect: () => DOMRect } | null {
+  const { from } = editor.state.selection
+  let el: Node | null = editor.view.domAtPos(from).node
+  while (el && !(el instanceof HTMLElement && el.tagName === 'TABLE')) el = el.parentNode
+  const table = el as HTMLElement | null
+  return table ? { getBoundingClientRect: () => table.getBoundingClientRect() } : null
 }
 
 // El editor activo, para poder insertar la imagen cuando termina de procesarse.
