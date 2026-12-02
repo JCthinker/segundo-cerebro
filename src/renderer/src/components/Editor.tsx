@@ -7,7 +7,7 @@ import TaskItem from '@tiptap/extension-task-item'
 import Placeholder from '@tiptap/extension-placeholder'
 import Image from '@tiptap/extension-image'
 import { Table, TableRow, TableHeader, TableCell } from '@tiptap/extension-table'
-import { shouldPasteAsImage } from '@shared/paste'
+import { parseCsv, shouldPasteAsImage } from '@shared/paste'
 import { imageFiles, toDataUrl } from '../images'
 
 export function NoteEditor({
@@ -38,7 +38,16 @@ export function NoteEditor({
           const data = event.clipboardData
           if (!data) return false
           const files = imageFiles(data.files)
-          if (!shouldPasteAsImage(files.map((f) => ({ mime: f.type })), data.getData('text/plain'))) return false
+          const text = data.getData('text/plain')
+          if (!shouldPasteAsImage(files.map((f) => ({ mime: f.type })), text)) {
+            // Un CSV pegado como texto (sin la tabla que ya trae Excel) se convierte en tabla.
+            const ed = editorRef.current
+            const rows = data.getData('text/html') || !ed || ed.isActive('codeBlock') ? null : parseCsv(text)
+            if (!rows) return false
+            event.preventDefault()
+            ed!.chain().focus().insertContent(csvTable(rows)).run()
+            return true
+          }
           event.preventDefault()
           files.forEach((f) => insertImage(editorRef.current, f))
           return true
@@ -72,6 +81,19 @@ async function insertImage(editor: Editor | null, file: File, pos?: number): Pro
   const chain = editor.chain().focus()
   if (pos !== undefined) chain.insertContentAt(pos, { type: 'image', attrs: { src } }).run()
   else chain.setImage({ src }).run()
+}
+
+/** La tabla de la nota a partir de las filas del CSV; la primera fila hace de cabecera. */
+function csvTable(rows: string[][]): object {
+  const cell = (type: string, text: string) => ({
+    type,
+    // Los saltos de línea dentro de una celda se mantienen como saltos de línea.
+    content: [{ type: 'paragraph', content: text.split('\n').flatMap((t, i) => [...(i ? [{ type: 'hardBreak' }] : []), ...(t ? [{ type: 'text', text: t }] : [])]) }]
+  })
+  return {
+    type: 'table',
+    content: rows.map((r, i) => ({ type: 'tableRow', content: r.map((t) => cell(i === 0 ? 'tableHeader' : 'tableCell', t)) }))
+  }
 }
 
 function parse(json: string): object | string {

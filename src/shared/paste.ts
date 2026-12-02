@@ -55,3 +55,56 @@ export function messageContent(text: string, images: string[] = []): string | Me
 export function cleanImages(images: unknown): string[] {
   return Array.isArray(images) ? images.filter((i): i is string => typeof i === 'string' && imageBlock(i) !== null).slice(0, MAX_CHAT_IMAGES) : []
 }
+
+// ---------- CSV pegado como texto ----------
+
+const CSV_DELIMITERS = ['\t', ';', ','] as const
+
+/** Parte el texto en filas y celdas con el separador dado, respetando las comillas. */
+function splitCsv(text: string, sep: string): string[][] {
+  const rows: string[][] = []
+  let row: string[] = []
+  let cell = ''
+  let quoted = false
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') {
+        cell += '"'
+        i++
+      } else if (c === '"') quoted = false
+      else cell += c
+    } else if (c === '"' && cell === '') quoted = true
+    else if (c === sep) {
+      row.push(cell)
+      cell = ''
+    } else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++
+      row.push(cell)
+      rows.push(row)
+      row = []
+      cell = ''
+    } else cell += c
+  }
+  row.push(cell)
+  rows.push(row)
+  return rows.filter((r) => r.some((c) => c.trim() !== ''))
+}
+
+/**
+ * Si el texto pegado es un CSV (separado por comas, punto y coma o tabuladores),
+ * devuelve sus filas para pegarlo como tabla. Null si parece texto normal:
+ * hace falta al menos dos filas y que todas tengan el mismo número de columnas (2 o más).
+ */
+export function parseCsv(text: string): string[][] | null {
+  const clean = text.replace(/^﻿/, '').trim()
+  if (!clean.includes('\n') && !clean.includes('\r')) return null
+  for (const sep of CSV_DELIMITERS) {
+    const rows = splitCsv(clean, sep)
+    if (rows.length < 2) continue
+    const cols = rows[0].length
+    if (cols < 2 || !rows.every((r) => r.length === cols)) continue
+    return rows.map((r) => r.map((c) => c.trim()))
+  }
+  return null
+}

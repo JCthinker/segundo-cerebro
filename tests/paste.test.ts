@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanImages, fitSize, imageBlock, MAX_CHAT_IMAGES, messageContent, shouldPasteAsImage } from '../src/shared/paste'
+import { cleanImages, fitSize, imageBlock, MAX_CHAT_IMAGES, messageContent, parseCsv, shouldPasteAsImage } from '../src/shared/paste'
 
 describe('pegar en notas', () => {
   it('una captura de pantalla se pega como imagen', () => {
@@ -41,5 +41,30 @@ describe('imágenes para Claude', () => {
   })
   it('no deja mandar más de la cuenta', () => {
     expect(cleanImages(Array(MAX_CHAT_IMAGES + 3).fill(png))).toHaveLength(MAX_CHAT_IMAGES)
+  })
+})
+
+describe('pegar un CSV en una nota', () => {
+  it('un CSV con comas se convierte en filas y celdas', () => {
+    expect(parseCsv('nombre,edad\nAna,30\nLuis,25')).toEqual([
+      ['nombre', 'edad'],
+      ['Ana', '30'],
+      ['Luis', '25']
+    ])
+  })
+  it('acepta punto y coma (Excel en español) y tabuladores', () => {
+    expect(parseCsv('a;b\n1,5;2')).toEqual([['a', 'b'], ['1,5', '2']])
+    expect(parseCsv('a\tb\r\n1\t2\r\n')).toEqual([['a', 'b'], ['1', '2']])
+  })
+  it('respeta las comillas: comas y saltos de línea dentro de una celda', () => {
+    expect(parseCsv('tarea,nota\n"Llamar, urgente","dice ""hola""\ny adiós"')).toEqual([
+      ['tarea', 'nota'],
+      ['Llamar, urgente', 'dice "hola"\ny adiós']
+    ])
+  })
+  it('el texto normal no se convierte en tabla', () => {
+    expect(parseCsv('una sola línea, con coma')).toBeNull()
+    expect(parseCsv('Hola, qué tal\nTodo bien')).toBeNull()
+    expect(parseCsv('párrafo uno\n\npárrafo dos')).toBeNull()
   })
 })
