@@ -3,6 +3,7 @@ import { CLAUDE_AI_PREFIX, serverKey, serverOf } from '@shared/permissions'
 import type { ClaudeConnector } from '@shared/types'
 import { getSettings } from '../settings'
 import { claudeExecutable } from './client'
+import { connectorListFresh } from '@shared/connector-cache'
 
 /**
  * Conexiones de la cuenta de claude.ai (Gmail, Google Drive, Notion…).
@@ -11,7 +12,8 @@ import { claudeExecutable } from './client'
  */
 
 let cache: { at: number; list: Omit<ClaudeConnector, 'enabled'>[] } | null = null
-const TTL = 10 * 60_000
+/** Búsqueda en curso: si dos partes de la app preguntan a la vez, comparten la misma. */
+let inFlight: Promise<void> | null = null
 
 export function isConnectorName(name: string): boolean {
   return /^claude\.ai\s/i.test(name)
@@ -25,39 +27,45 @@ export function connectorLabel(name: string): string {
 export async function listClaudeConnectors(env: Record<string, string | undefined>, refresh = false): Promise<ClaudeConnector[]> {
   const off = new Set(getSettings().claudeConnectorsOff)
   if (getSettings().aiMode === 'api-key') return []
-  if (!cache || refresh || Date.now() - cache.at > TTL) {
-    let release: () => void = () => undefined
-    async function* idle(): AsyncGenerator<SDKUserMessage> {
-      await new Promise<void>((r) => (release = r))
-    }
-    const q = query({ prompt: idle(), options: { tools: [], settingSources: [], persistSession: false, env, ...claudeExecutable() } })
-    try {
-      // Las conexiones aparecen y se conectan pasados unos segundos: esperamos a que se asienten.
-      let status = await q.mcpServerStatus()
-      for (let i = 0; i < 15; i++) {
-        const mine = status.filter((s) => isConnectorName(s.name))
-        if (i >= 3 && mine.length && !mine.some((s) => s.status === 'pending')) break
-        await new Promise((r) => setTimeout(r, 1000))
-        status = await q.mcpServerStatus()
-      }
-      cache = {
-        at: Date.now(),
-        list: status
-          .filter((s) => isConnectorName(s.name))
-          .map((s) => ({ name: s.name, label: connectorLabel(s.name), status: s.status, tools: s.tools?.length ?? 0 }))
-      }
-    } finally {
-      release()
-      q.close()
-    }
+  if (!cache || refresh || !connectorListFresh(cache.at, cache.list.length, Date.now())) {
+    inFlight ??= fetchConnectors(env).finally(() => (inFlight = null))
+    await inFlight
   }
-  return cache.list.map((c) => ({ ...c, enabled: !off.has(c.name) }))
+  return (cache?.list ?? []).map((c) => ({ ...c, enabled: !off.has(c.name) }))
+}
+
+async function fetchConnectors(env: Record<string, string | undefined>): Promise<void> {
+  let release: () => void = () => undefined
+  async function* idle(): AsyncGenerator<SDKUserMessage> {
+    await new Promise<void>((r) => (release = r))
+  }
+  const q = query({ prompt: idle(), options: { tools: [], settingSources: [], persistSession: false, env, ...claudeExecutable() } })
+  try {
+    // Las conexiones aparecen y se conectan pasados unos segundos: esperamos a que se asienten.
+    let status = await q.mcpServerStatus()
+    for (let i = 0; i < 15; i++) {
+      const mine = status.filter((s) => isConnectorName(s.name))
+      if (i >= 3 && mine.length && !mine.some((s) => s.status === 'pending')) break
+      await new Promise((r) => setTimeout(r, 1000))
+      status = await q.mcpServerStatus()
+    }
+    cache = {
+      at: Date.now(),
+      list: status
+        .filter((s) => isConnectorName(s.name))
+        .map((s) => ({ name: s.name, label: connectorLabel(s.name), status: s.status, tools: s.tools?.length ?? 0 }))
+    }
+  } finally {
+    release()
+    q.close()
+  }
 }
 
 /** Conexiones que la app puede usar: todas las de la cuenta menos las apagadas. Las busca si aún no se conocen. */
 export async function enabledConnectorNames(env: Record<string, string | undefined>): Promise<string[]> {
   if (getSettings().aiMode === 'api-key') return []
-  if (!cache) await listClaudeConnectors(env).catch(() => undefined)
+  // Pregunta otra vez si la lista es vieja o salió vacía (p. ej. al arrancar, antes de que la cuenta contestara).
+  await listClaudeConnectors(env).catch(() => undefined)
   const off = new Set(getSettings().claudeConnectorsOff)
   return knownConnectorNames().filter((n) => !off.has(n))
 }
