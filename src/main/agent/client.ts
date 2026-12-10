@@ -5,8 +5,10 @@ import { messageContent } from '@shared/paste'
 import { query, type CanUseTool, type EffortLevel, type McpServerConfig, type Query, type SDKMessage, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { AiStatus } from '@shared/types'
 import { serverKey } from '@shared/permissions'
+import { antigravityModel } from '@shared/antigravity'
 import { modelFor, type ModelTier } from '@shared/models'
 import { getApiKey, getSettings } from '../settings'
+import { askAntigravity } from './antigravity'
 import { connectorToolAllowed, enabledConnectorNames, isConnectorTool, knownConnectorNames } from './connectors'
 
 export interface AgentEvent {
@@ -31,6 +33,11 @@ export interface RunAgentOptions {
   outputSchema?: Record<string, unknown>
   /** «quick» (barato) para leer y decidir; «strong» (potente, por defecto) para proponer y ejecutar soluciones. */
   tier?: ModelTier
+  /**
+   * Si esta tarea usa herramientas de la app pero también puede hacerla un modelo sin ellas (Antigravity):
+   * la petición completa para ese caso.
+   */
+  promptWithoutTools?: () => string
   effort?: EffortLevel
   maxTurns?: number
   onEvent?: (e: AgentEvent) => void
@@ -75,8 +82,25 @@ const internalOnly: CanUseTool = async (name, input) =>
     ? { behavior: 'allow', updatedInput: input }
     : { behavior: 'deny', message: 'Esta tarea no puede usar herramientas externas.' }
 
-/** Ejecuta el agente de Claude y devuelve el texto final (y la salida estructurada si se pidió). */
+/**
+ * Ejecuta la petición y devuelve el texto final (y la salida estructurada si se pidió).
+ * Leer y decidir va a Antigravity si se eligió uno de sus modelos; si falla, lo hace Claude para no perder nada.
+ * Lo que necesita las conexiones de Claude (Jira, Slack, correo…) lo hace siempre Claude.
+ */
 export async function runAgent(o: RunAgentOptions): Promise<RunAgentResult> {
+  const model = o.tier === 'quick' ? antigravityModel(getSettings().quickModel) : null
+  const selfContained = !o.connectors?.length && !o.builtinTools?.length && (!o.mcpServers || !!o.promptWithoutTools)
+  if (model && selfContained) {
+    try {
+      return await askAntigravity({ model, system: o.system, prompt: o.promptWithoutTools?.() ?? o.prompt, schema: o.outputSchema, signal: o.abortController?.signal })
+    } catch (e) {
+      if (o.abortController?.signal.aborted) throw e
+    }
+  }
+  return runClaude(o)
+}
+
+async function runClaude(o: RunAgentOptions): Promise<RunAgentResult> {
   const s = getSettings()
   const env = agentEnv()
   // Para saber qué conexiones hay (y quitar las apagadas) se buscan una vez y se guardan en caché.
@@ -311,10 +335,10 @@ export function cachedAiStatus(): AiStatus | null {
   return lastStatus
 }
 
-/** Comprueba que la IA responde con una petición mínima. */
+/** Comprueba que Claude responde con una petición mínima (y Antigravity, si está elegido). */
 export async function testAi(): Promise<AiStatus> {
   try {
-    const r = await runAgent({
+    const r = await runClaude({
       prompt: 'Responde solo con la palabra: listo',
       system: 'Eres una comprobación de conexión. Responde con una sola palabra.',
       tier: 'quick',
@@ -326,7 +350,15 @@ export async function testAi(): Promise<AiStatus> {
   } catch (e) {
     lastStatus = { ok: false, detail: friendlyError(e) }
   }
-  return lastStatus
+  const model = antigravityModel(getSettings().quickModel)
+  if (!model) return lastStatus
+  // El resultado de Antigravity solo se cuenta aquí: si falla, Claude sigue funcionando y la app no se da por caída.
+  try {
+    await askAntigravity({ model, system: 'Eres una comprobación de conexión.', prompt: 'Responde solo con la palabra: listo' })
+    return { ok: lastStatus.ok, detail: `${lastStatus.detail} Antigravity también responde.` }
+  } catch (e) {
+    return { ok: false, detail: `${lastStatus.detail} Antigravity no responde: ${e instanceof Error ? e.message : String(e)}` }
+  }
 }
 
 /** Un error que no es de Claude (falta una conexión, una nota vacía…): no marca a Claude como caído. */

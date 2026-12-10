@@ -15,6 +15,7 @@ import { agentEnv, cachedAiStatus, friendlyError, markAiFailure, markAiOk, testA
 import { connectorLabel, listClaudeConnectors } from './agent/connectors'
 import { parsePermissions } from '@shared/permissions'
 import { dayRange, generateBrief } from './agent/brief'
+import { antigravityStatus } from './agent/antigravity'
 import { extractToInbox } from './agent/extract'
 import { chatClose, chatSend, chatStart, chatStop } from './agent/chat'
 import { pastChats } from '../shared/chats'
@@ -109,6 +110,7 @@ const api: Record<string, (...args: any[]) => unknown> = {
   'update.check': () => checkForUpdate(),
   'update.install': () => installNow(),
   'ai.test': () => testAi(),
+  'antigravity.status': () => antigravityStatus(),
   'ai.usage': (refresh?: boolean) => claudeUsage(!!refresh),
   'onboarding.finish': (opts: { demo: boolean }) => {
     if (db.isEmpty()) (opts.demo ? seedDemo : seedTemplateOnly)()

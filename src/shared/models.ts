@@ -1,3 +1,4 @@
+import { antigravityModel } from './antigravity'
 import type { Settings } from './types'
 
 /** Para qué se usa Claude: «quick» = leer y decidir qué hacer; «strong» = proponer y ejecutar soluciones. */
@@ -13,8 +14,10 @@ export const MODEL_OPTIONS: { id: string; label: string }[] = [
   { id: 'claude-opus-5-5', label: 'Opus 5.5 · el más potente' }
 ]
 
+/** Modelo de Claude. Si para decidir se eligió uno de Antigravity, lo que tenga que hacer Claude va con el barato. */
 export function modelFor(tier: ModelTier, s: Pick<Settings, 'model' | 'quickModel'>): string {
-  return tier === 'quick' ? s.quickModel || DEFAULT_QUICK_MODEL : s.model || DEFAULT_STRONG_MODEL
+  if (tier === 'strong') return s.model || DEFAULT_STRONG_MODEL
+  return !s.quickModel || antigravityModel(s.quickModel) ? DEFAULT_QUICK_MODEL : s.quickModel
 }
 
 /** Modelo que se usa en una conversación del chat: el que elegiste en el panel si es uno conocido; si no, el potente de Ajustes. */

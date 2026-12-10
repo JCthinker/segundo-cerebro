@@ -154,6 +154,11 @@ export async function generateBrief(useAI: boolean): Promise<Brief> {
     system: baseSystem(BRIEF_ROLE),
     prompt: `Datos de hoy:\n${JSON.stringify(data, null, 2)}`,
     mcpServers: { cerebro: cerebroServer({ allowWrites: false }) },
+    // Un modelo de Antigravity no puede buscar en las notas: se le dan ya buscadas.
+    promptWithoutTools: () => {
+      const notas = upcoming.filter((e) => !e.allDay).map((e) => ({ reunion: e.title, notas: db.searchNotes(e.title, 4).map((n) => ({ titulo: n.title, fragmento: n.snippet })) }))
+      return `Datos de hoy:\n${JSON.stringify(data, null, 2)}\n\nNotas relacionadas con las reuniones (ya buscadas; no tienes search_notes ni list_items):\n${JSON.stringify(notas, null, 2)}`
+    },
     outputSchema: BRIEF_SCHEMA,
     tier: 'quick',
     effort: 'medium',

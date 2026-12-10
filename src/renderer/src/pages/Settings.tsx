@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { AiStatus, Settings as S } from '@shared/types'
+import { antigravityModel, type AntigravityStatus } from '@shared/antigravity'
 import { MODEL_OPTIONS } from '@shared/models'
 import { call, useAction, useData } from '../api'
 import { useUpdateStatus } from '../components/UpdateBanner'
@@ -7,13 +8,17 @@ import { Button, Card, ErrorNote, Field, Icon, inputBase, inputCls, PageHeader, 
 
 export function Settings({ ai, onAi }: { ai: AiStatus | null; onAi: (s: AiStatus) => void }) {
   const { data: s, reload } = useData<S & { shortcut: string | null }>('settings.get', [], ['settings'])
+  const { data: agy, reload: reloadAgy } = useData<AntigravityStatus>('antigravity.status', [], ['settings'])
   const [apiKey, setApiKey] = useState('')
 
   const update = useAction(async (patch: Partial<S> & { apiKey?: string | null }) => {
     await call('settings.update', patch)
     reload()
   })
-  const test = useAction(async () => onAi(await call<AiStatus>('ai.test')))
+  const test = useAction(async () => {
+    onAi(await call<AiStatus>('ai.test'))
+    reloadAgy()
+  })
   const demo = useAction(() => call('demo.load'))
   const upd = useUpdateStatus()
   const checkUpd = useAction(() => call('update.check'))
@@ -63,8 +68,22 @@ export function Settings({ ai, onAi }: { ai: AiStatus | null; onAi: (s: AiStatus
           </div>
         ) : null}
         <Field label="Modelo para leer y elegir qué hacer" hint="Detecta tareas en tus canales y prepara el plan del día. Basta uno barato.">
-          <ModelSelect value={s.quickModel} onChange={(quickModel) => update.run({ quickModel })} />
+          <ModelSelect value={s.quickModel} onChange={(quickModel) => update.run({ quickModel })} antigravity={agy?.models ?? []} />
         </Field>
+        {antigravityModel(s.quickModel) ? (
+          <p className="-mt-2 text-[12px] text-faint">
+            Con Antigravity se ordena tu día y se sacan tareas de tus notas y textos. Lo que se lee de Jira, Slack o el correo lo sigue haciendo Claude, porque esas conexiones son de tu cuenta de Claude. Con una cuenta
+            personal, Google puede guardar y revisar lo que se le envía (se puede desactivar en los ajustes de Antigravity).
+          </p>
+        ) : agy && !agy.installed ? (
+          <p className="-mt-2 text-[12px] text-faint">Para usar aquí modelos de Google, instala Antigravity (su programa de terminal, «agy») e inicia sesión en él.</p>
+        ) : null}
+        {agy?.error ? (
+          <p className="-mt-2 text-[12px] text-danger">
+            {agy.error}
+            {antigravityModel(s.quickModel) ? ' Mientras tanto, lo hace Claude.' : ''}
+          </p>
+        ) : null}
         <Field label="Modelo para proponer y hacer soluciones" hint="Resuelve tareas y responde en el chat (allí también lo puedes cambiar). Mejor uno potente.">
           <ModelSelect value={s.model} onChange={(model) => update.run({ model })} />
         </Field>
@@ -140,8 +159,8 @@ export function Settings({ ai, onAi }: { ai: AiStatus | null; onAi: (s: AiStatus
   )
 }
 
-function ModelSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const known = MODEL_OPTIONS.some((m) => m.id === value)
+function ModelSelect({ value, onChange, antigravity = [] }: { value: string; onChange: (v: string) => void; antigravity?: AntigravityStatus['models'] }) {
+  const known = [...MODEL_OPTIONS, ...antigravity].some((m) => m.id === value)
   return (
     <select className={inputCls} value={value} onChange={(e) => onChange(e.target.value)}>
       {MODEL_OPTIONS.map((m) => (
@@ -149,7 +168,16 @@ function ModelSelect({ value, onChange }: { value: string; onChange: (v: string)
           {m.label}
         </option>
       ))}
-      {known ? null : <option value={value}>{value}</option>}
+      {antigravity.length ? (
+        <optgroup label="Antigravity (Google)">
+          {antigravity.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.label}
+            </option>
+          ))}
+        </optgroup>
+      ) : null}
+      {known ? null : <option value={value}>{antigravityModel(value) ?? value}</option>}
     </select>
   )
 }

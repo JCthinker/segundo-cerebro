@@ -61,6 +61,8 @@ Si usas la IA con Claude Code y tu cuenta de claude.ai, en **Entradas → De tu 
   - **Claude Code** instalado y con sesión iniciada (`claude` en una terminal). Es la opción de uso personal.
   - Una **API key de Anthropic** (en Ajustes). Es obligatoria si distribuyes la app a otras personas: Anthropic no permite que apps de terceros ofrezcan el inicio de sesión de claude.ai.
 
+- Opcional, **Antigravity** (Google): con su programa de terminal (`agy`) instalado y la sesión iniciada, en Ajustes → «Modelo para leer y elegir qué hacer» salen también sus modelos. Se usan para ordenar el día y detectar tareas en notas y textos; las lecturas de Jira, Slack o correo siguen con Claude, porque usan sus conexiones. Si Antigravity falla, ese trabajo lo hace Claude.
+
 Sin IA, la app sigue funcionando: notas, compromisos manuales, calendario y priorización.
 
 ## Actualizaciones automáticas
