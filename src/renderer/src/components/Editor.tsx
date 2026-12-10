@@ -9,6 +9,7 @@ import Placeholder from '@tiptap/extension-placeholder'
 import Image from '@tiptap/extension-image'
 import { Table, TableRow, TableHeader, TableCell } from '@tiptap/extension-table'
 import { parseCsv, shouldPasteAsImage } from '@shared/paste'
+import { isTableCommand, NEW_TABLE } from '@shared/note-commands'
 import { imageFiles, toDataUrl } from '../images'
 
 export function NoteEditor({
@@ -26,7 +27,7 @@ export function NoteEditor({
         StarterKit,
         TaskList,
         TaskItem.configure({ nested: true }),
-        Placeholder.configure({ placeholder: 'Escribe… Usa # para títulos, - para listas, [] para tareas. Puedes pegar imágenes y tablas.' }),
+        Placeholder.configure({ placeholder: 'Escribe… Usa # para títulos, - para listas, [] para tareas, /tabla para una tabla. Puedes pegar imágenes y tablas.' }),
         Image.configure({ allowBase64: true }),
         Table.configure({ resizable: true, cellMinWidth: 60 }),
         TableRow,
@@ -35,6 +36,21 @@ export function NoteEditor({
       ],
       content: parse(contentJson),
       editorProps: {
+        handleKeyDown: (view, event) => {
+          // «/tabla» + Intro en una línea sola la cambia por una tabla vacía.
+          if (event.key !== 'Enter' || event.shiftKey) return false
+          const { $from, empty } = view.state.selection
+          const ed = editorRef.current
+          if (!ed || !empty || $from.parent.type.name !== 'paragraph' || ed.isActive('table')) return false
+          if ($from.parentOffset !== $from.parent.content.size || !isTableCommand($from.parent.textContent)) return false
+          event.preventDefault()
+          ed.chain()
+            .focus()
+            .deleteRange({ from: $from.start(), to: $from.end() })
+            .insertTable({ ...NEW_TABLE, withHeaderRow: true })
+            .run()
+          return true
+        },
         handlePaste: (_view, event) => {
           const data = event.clipboardData
           if (!data) return false
