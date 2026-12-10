@@ -9,7 +9,8 @@ import { imageFiles, toDataUrl } from '../images'
 import type { PastChat } from '@shared/chats'
 import { call, useAction, useData, useEvent } from '../api'
 import { useNav } from '../nav'
-import { inlineApprovalRuns, ToolInput, toolAction } from './ApprovalHost'
+import { inlineApprovalRuns, QuestionCard, ToolInput, toolAction } from './ApprovalHost'
+import { QUESTION_TOOL } from '@shared/questions'
 import { Markdown } from './Markdown'
 import { fileName, isImagePath, writtenFile } from '@shared/files'
 import { SourceLine } from './ItemRow'
@@ -36,6 +37,7 @@ const BUILTIN: Record<string, string> = {
   WebSearch: 'Busca en internet',
   WebFetch: 'Lee una página web',
   Skill: 'Usa una de tus skills',
+  AskUserQuestion: 'Te hace una pregunta',
   TodoWrite: 'Organiza los pasos',
   Task: 'Pide ayuda a otro Claude',
   Agent: 'Pide ayuda a otro Claude',
@@ -331,12 +333,16 @@ function ChatPanel({
   })
   // Las aprobaciones de esta conversación se piden aquí mismo, no en una tarjeta aparte.
   useEvent<ApprovalRequest>('approval-request', (r) => {
-    if (r.runId === runId) setApprovals((q) => [...q, r])
+    if (r.runId === runId) setApprovals((q) => (q.some((x) => x.id === r.id) ? q : [...q, r]))
   })
   useEvent<string>('approval-closed', (id) => setApprovals((q) => q.filter((r) => r.id !== id)))
   useEffect(() => {
     if (!runId) return
     inlineApprovalRuns.add(runId)
+    // Lo que ya estuviera esperando tu respuesta antes de abrir este chat, también se ve aquí.
+    void call<ApprovalRequest[]>('approvals.pending', runId).then((list) =>
+      setApprovals((q) => [...q, ...(list ?? []).filter((r) => !q.some((x) => x.id === r.id))])
+    )
     return () => {
       inlineApprovalRuns.delete(runId)
       void call('chat.close', runId)
@@ -452,7 +458,9 @@ function ChatPanel({
 
       {/* Siempre disponible: aprobar o seguir hablando */}
       <div className="border-t border-line bg-panel px-4 py-3">
-        {pending ? (
+        {pending?.toolName === QUESTION_TOOL ? (
+          <QuestionCard key={pending.id} request={pending} onDone={() => setApprovals((q) => q.filter((r) => r.id !== pending.id))} />
+        ) : pending ? (
           <div className="mb-3 rounded-xl border border-warning/40 bg-warning-bg/40 p-4">
             <div className="text-[14px] font-medium">
               ¿{toolAction(pending.toolName).verb} en {pending.serverName ?? 'Claude'}?

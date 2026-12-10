@@ -177,6 +177,8 @@ export async function openSession(o: SessionOptions): Promise<AgentSession> {
   const disallowedTools = knownConnectorNames()
     .filter((n) => !allowed.includes(n))
     .map((n) => `mcp__${serverKey(n)}`)
+    // El chat no usa el «modo plan»: Claude se pone a trabajar directamente (y así no se queda esperando un OK que no se ve).
+    .concat(['EnterPlanMode', 'ExitPlanMode'])
   const canUseTool: CanUseTool = async (name, input, ctx) =>
     isConnectorTool(name) && !connectorToolAllowed(name, allowed)
       ? { behavior: 'deny', message: 'Esa conexión no está activada para la app.' }

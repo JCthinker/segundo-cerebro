@@ -19,7 +19,7 @@ import { extractToInbox } from './agent/extract'
 import { chatClose, chatSend, chatStart, chatStop } from './agent/chat'
 import { pastChats } from '../shared/chats'
 import { claudeUsage } from './agent/usage'
-import { answerApproval } from './agent/permissions-gate'
+import { answerApproval, pendingForRun } from './agent/permissions-gate'
 import { appendToSection, suggestRules } from './agent/suggest-rules'
 import { capture, connectorEventsSourceId, importFile, importTranscript, isCalendarConnector, syncConnectorCalendars, syncIcs, syncMcpSource } from './sources'
 import { shortcutLabel } from './shortcut'
@@ -396,7 +396,8 @@ const api: Record<string, (...args: any[]) => unknown> = {
   'chats.list': () => pastChats(db.listRuns(200)),
   'history.get': () => buildHistory(db.listItems({ status: ['done', 'dismissed'] }), db.listRuns(1000)),
   'runs.get': (id: string) => db.getRun(id),
-  'approvals.answer': (id: string, approved: boolean, always?: boolean) => answerApproval(id, approved, !!always),
+  'approvals.answer': (id: string, approved: boolean, always?: boolean, answers?: Record<string, string>) => answerApproval(id, approved, !!always, answers),
+  'approvals.pending': (runId: string) => pendingForRun(runId),
 
   'shell.open': (url: string) => {
     if (/^https?:\/\/|^mailto:/.test(url)) void shell.openExternal(url)
