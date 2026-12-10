@@ -267,6 +267,7 @@ export function App() {
             onHide={() => setShowChat(false)}
             onShow={() => setShowChat(true)}
             shortcut={settings.shortcut}
+            defaultModel={settings.model}
           />
         </div>
       </div>

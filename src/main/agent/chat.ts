@@ -10,6 +10,8 @@ import { cerebroServer, connectedToolsSummary, userMcpServers } from './app-mcp'
 import { baseSystem } from './context'
 import { friendlyError, markAiFailure, markAiOk, openSession, type AgentSession } from './client'
 import { makeGate } from './permissions-gate'
+import { chatModel } from '@shared/models'
+import { getSettings } from '../settings'
 
 /**
  * Conversaciones con Claude desde «Pedir algo» o «Resolver»: como en la app de Claude.
@@ -42,6 +44,8 @@ interface Session {
   /** Mensajes que Claude todavía no ha terminado de contestar. */
   outstanding: number
   stopping: boolean
+  /** Modelo con el que habla ahora (se puede cambiar a mitad de conversación). */
+  model: string
 }
 
 const sessions = new Map<string, Session>()
@@ -74,7 +78,7 @@ function setStatus(runId: string, status: ActionRun['status']): void {
 /** Lo que tiene en pantalla, para que «esto» o «esta iniciativa» se entiendan. No se guarda en el historial. */
 const screenNote = (where?: string) => (where?.trim() ? `\n\n[Pantalla que tiene abierta en la app: ${where.trim()}]` : '')
 
-export function chatStart(itemId: string | null, text: string, drafts: boolean, where?: string, rawImages?: unknown): ActionRun {
+export function chatStart(itemId: string | null, text: string, drafts: boolean, where?: string, rawImages?: unknown, pickedModel?: unknown): ActionRun {
   const item = itemId ? db.getItem(itemId) : null
   const images = cleanImages(rawImages)
   const said = text.trim()
@@ -82,19 +86,20 @@ export function chatStart(itemId: string | null, text: string, drafts: boolean, 
   if (said || images.length) log(run.id, { at: new Date().toISOString(), type: 'user', text: said, ...(images.length ? { images } : {}) })
   const ask = said || (images.length ? 'Mira la imagen que te he pegado.' : '')
   const first = [describeItem(itemId), ask ? `Lo que te pide: ${ask}` : 'Resuélvelo.'].filter(Boolean).join('\n\n')
-  open(run.id, itemId, first + screenNote(where) + (drafts ? DRAFTS_NOTE : ''), drafts, images)
+  open(run.id, itemId, first + screenNote(where) + (drafts ? DRAFTS_NOTE : ''), drafts, chatModel(pickedModel, getSettings()), images)
   dataChanged('runs')
   return db.getRun(run.id)!
 }
 
 /** Le escribe algo más. Si la conversación ya no estaba abierta (p. ej. tras reiniciar), la retoma con lo anterior. */
-export function chatSend(runId: string, text: string, drafts: boolean, where?: string, rawImages?: unknown): void {
+export function chatSend(runId: string, text: string, drafts: boolean, where?: string, rawImages?: unknown, pickedModel?: unknown): void {
   const images = cleanImages(rawImages)
   const said = text.trim()
   const run = db.getRun(runId)
   if ((!said && !images.length) || !run) return
   log(runId, { at: new Date().toISOString(), type: 'user', text: said, ...(images.length ? { images } : {}) })
   const msg = (said || 'Mira la imagen que te he pegado.') + screenNote(where) + (drafts ? DRAFTS_NOTE : '')
+  const model = chatModel(pickedModel, getSettings())
   const s = sessions.get(runId)
   if (!s) {
     const before = run.log
@@ -102,10 +107,15 @@ export function chatSend(runId: string, text: string, drafts: boolean, where?: s
       .slice(0, -1)
       .map((e) => `${e.type === 'user' ? 'Usuario' : 'Tú'}: ${e.text}${e.images?.length ? ' [con imagen]' : ''}`)
       .join('\n\n')
-    open(runId, run.itemId, `${describeItem(run.itemId)}\n\nConversación hasta ahora:\n${before}\n\nAhora te dice: ${msg}`, drafts, images)
+    open(runId, run.itemId, `${describeItem(run.itemId)}\n\nConversación hasta ahora:\n${before}\n\nAhora te dice: ${msg}`, drafts, model, images)
     return
   }
   s.drafts = drafts
+  if (model !== s.model) {
+    // Si cambió de modelo en el chat, sigue la misma conversación con el nuevo.
+    s.model = model
+    void s.agent?.q.setModel(model).catch(() => undefined)
+  }
   s.outstanding++
   setStatus(runId, 'running')
   if (s.agent) s.agent.send(msg, images)
@@ -129,8 +139,8 @@ export function chatClose(runId: string): void {
   if (s.outstanding) setStatus(runId, 'cancelled')
 }
 
-function open(runId: string, itemId: string | null, firstMessage: string, drafts: boolean, images: string[] = []): void {
-  const s: Session = { agent: null, waiting: [{ text: firstMessage, images }], drafts, outstanding: 1, stopping: false }
+function open(runId: string, itemId: string | null, firstMessage: string, drafts: boolean, model: string, images: string[] = []): void {
+  const s: Session = { agent: null, waiting: [{ text: firstMessage, images }], drafts, outstanding: 1, stopping: false, model }
   sessions.set(runId, s)
   setStatus(runId, 'running')
   const logger = (e: RunLogEntry) => log(runId, e)
@@ -141,9 +151,12 @@ function open(runId: string, itemId: string | null, firstMessage: string, drafts
         system: baseSystem(ROLE) + `\n\n${await connectedToolsSummary()}${itemId ? '\n\nLa conversación es sobre una tarea de su lista (te la describe en su primer mensaje).' : ''}`,
         mcpServers: { cerebro: cerebroServer({ allowWrites: true, onChange: () => dataChanged('items') }), ...userMcpServers() },
         canUseTool: makeGate(runId, { draftsOnly: () => s.drafts, log: logger }),
-        connectors: 'enabled'
+        connectors: 'enabled',
+        model: s.model
       })
       if (sessions.get(runId) !== s) return agent.close()
+      // Si cambió de modelo mientras se abría la conversación.
+      if (s.model !== model) await agent.q.setModel(s.model).catch(() => undefined)
       s.agent = agent
       for (const m of s.waiting.splice(0)) agent.send(m.text, m.images)
       for await (const msg of agent.q as AsyncIterable<SDKMessage>) handle(runId, s, msg)

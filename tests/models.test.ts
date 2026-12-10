@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_QUICK_MODEL, DEFAULT_STRONG_MODEL, modelFor } from '@shared/models'
+import { chatModel, DEFAULT_QUICK_MODEL, DEFAULT_STRONG_MODEL, modelFor, modelShortLabel } from '@shared/models'
 
 describe('modelFor', () => {
   it('usa el modelo barato para decidir y el potente para resolver', () => {
@@ -11,5 +11,21 @@ describe('modelFor', () => {
     const s = { model: '', quickModel: '' }
     expect(modelFor('quick', s)).toBe(DEFAULT_QUICK_MODEL)
     expect(modelFor('strong', s)).toBe(DEFAULT_STRONG_MODEL)
+  })
+})
+
+describe('chatModel', () => {
+  const s = { model: 'claude-opus-5-5', quickModel: 'claude-haiku-5-5' }
+  it('usa el modelo elegido en el chat', () => {
+    expect(chatModel('claude-sonnet-5-5', s)).toBe('claude-sonnet-5-5')
+  })
+  it('si no eligió ninguno o no es válido, usa el potente de Ajustes', () => {
+    expect(chatModel(undefined, s)).toBe('claude-opus-5-5')
+    expect(chatModel('modelo-raro', s)).toBe('claude-opus-5-5')
+    expect(chatModel(42, s)).toBe('claude-opus-5-5')
+  })
+  it('da un nombre corto para el chat', () => {
+    expect(modelShortLabel('claude-haiku-5-5')).toBe('Haiku 5.5')
+    expect(modelShortLabel('otro')).toBe('otro')
   })
 })

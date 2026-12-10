@@ -65,7 +65,7 @@ export function Settings({ ai, onAi }: { ai: AiStatus | null; onAi: (s: AiStatus
         <Field label="Modelo para leer y elegir qué hacer" hint="Detecta tareas en tus canales y prepara el plan del día. Basta uno barato.">
           <ModelSelect value={s.quickModel} onChange={(quickModel) => update.run({ quickModel })} />
         </Field>
-        <Field label="Modelo para proponer y hacer soluciones" hint="Resuelve tareas y responde en el chat. Mejor uno potente.">
+        <Field label="Modelo para proponer y hacer soluciones" hint="Resuelve tareas y responde en el chat (allí también lo puedes cambiar). Mejor uno potente.">
           <ModelSelect value={s.model} onChange={(model) => update.run({ model })} />
         </Field>
         <div className="flex items-center gap-3">

@@ -13,6 +13,7 @@ import { inlineApprovalRuns, ToolInput, toolAction } from './ApprovalHost'
 import { Markdown } from './Markdown'
 import { fileName, isImagePath, writtenFile } from '@shared/files'
 import { SourceLine } from './ItemRow'
+import { MODEL_OPTIONS, modelShortLabel } from '@shared/models'
 import { Button, ErrorNote, Icon, inputCls, Pill, Spinner, textareaCls } from './ui'
 
 /** Lo que hace la app por dentro, en palabras normales. */
@@ -152,7 +153,8 @@ export function ChatDock({
   onCloseTab,
   onHide,
   onShow,
-  shortcut
+  shortcut,
+  defaultModel
 }: {
   tabs: ChatTab[]
   active: number | null
@@ -165,7 +167,10 @@ export function ChatDock({
   onHide: () => void
   onShow: () => void
   shortcut: string | null
+  /** Modelo con el que empiezan las conversaciones nuevas (el último que elegiste). */
+  defaultModel: string
 }) {
+  const [width, setWidth] = usePanelWidth()
   if (!tabs.length) return null
   const busy = tabs.map((t) => info[t.key]).filter((i) => i && i.state !== 'idle')
   const waiting = busy.some((i) => i.state === 'waiting')
@@ -191,7 +196,27 @@ export function ChatDock({
           {waiting ? <span className="px-1 text-center text-[10.5px] leading-tight font-medium text-warning">Espera tu OK</span> : null}
         </button>
       )}
-      <aside className={`h-full w-[420px] shrink-0 flex-col border-l border-line bg-raised ${shown ? 'flex' : 'hidden'}`}>
+      <aside style={{ width }} className={`relative h-full shrink-0 flex-col border-l border-line bg-raised ${shown ? 'flex' : 'hidden'}`}>
+        {/* Tirador: arrastra el borde izquierdo para hacer el panel más ancho o más estrecho; doble clic lo deja como al principio. */}
+        <div
+          title="Arrastra para cambiar el ancho · doble clic para volver al normal"
+          className="absolute inset-y-0 -left-1 z-20 w-2 cursor-col-resize hover:bg-clay/30 active:bg-clay/40"
+          onDoubleClick={() => setWidth(PANEL_DEFAULT)}
+          onMouseDown={(e) => {
+            e.preventDefault()
+            const move = (ev: MouseEvent) => setWidth(window.innerWidth - ev.clientX)
+            const up = () => {
+              window.removeEventListener('mousemove', move)
+              window.removeEventListener('mouseup', up)
+              document.body.style.cursor = ''
+              document.body.style.userSelect = ''
+            }
+            document.body.style.cursor = 'col-resize'
+            document.body.style.userSelect = 'none'
+            window.addEventListener('mousemove', move)
+            window.addEventListener('mouseup', up)
+          }}
+        />
         <div className="flex items-end gap-1 border-b border-line bg-panel px-2 pt-2">
           <div className="flex min-w-0 flex-1 gap-0.5 overflow-x-auto">
             {tabs.map((t) => {
@@ -227,7 +252,17 @@ export function ChatDock({
           </button>
         </div>
         {tabs.map((t) => (
-          <ChatPanel key={t.key} visible={t.key === active} item={t.item} initialGoal={t.goal} initialRun={t.run} incoming={t.incoming ?? null} shortcut={shortcut} onInfo={(i) => onInfo(t.key, i)} />
+          <ChatPanel
+            key={t.key}
+            visible={t.key === active}
+            item={t.item}
+            initialGoal={t.goal}
+            initialRun={t.run}
+            incoming={t.incoming ?? null}
+            shortcut={shortcut}
+            defaultModel={defaultModel}
+            onInfo={(i) => onInfo(t.key, i)}
+          />
         ))}
       </aside>
     </>
@@ -241,6 +276,7 @@ function ChatPanel({
   incoming,
   visible,
   shortcut,
+  defaultModel,
   onInfo
 }: {
   item: Item | null
@@ -249,9 +285,17 @@ function ChatPanel({
   incoming: Incoming | null
   visible: boolean
   shortcut: string | null
+  defaultModel: string
   onInfo: (i: TabInfo) => void
 }) {
   const [text, setText] = useState(initialGoal ?? '')
+  /** Con qué modelo habla esta conversación. Se puede cambiar en cualquier momento; vale desde el siguiente mensaje. */
+  const [model, setModel] = useState(defaultModel)
+  const pickModel = (m: string) => {
+    setModel(m)
+    // Las conversaciones nuevas empiezan con el último que elegiste.
+    void call('settings.update', { model: m })
+  }
   const [draftsOnly, setDraftsOnly] = useState(false)
   /** En una pestaña en blanco, la caja también sirve para pegar el acta de una reunión. */
   const [acta, setActa] = useState(false)
@@ -320,8 +364,8 @@ function ChatPanel({
       setText('')
       setImages([])
     }
-    if (!run) setRun(await call<ActionRun>('chat.start', item?.id ?? null, said, draftsOnly, describeScreen(), pics))
-    else await call('chat.send', run.id, said, draftsOnly, describeScreen(), pics)
+    if (!run) setRun(await call<ActionRun>('chat.start', item?.id ?? null, said, draftsOnly, describeScreen(), pics, model))
+    else await call('chat.send', run.id, said, draftsOnly, describeScreen(), pics, model)
     input.current?.focus()
   })
   // Lo que llega desde fuera se envía tal cual, como si lo hubieras escrito aquí.
@@ -516,6 +560,19 @@ function ChatPanel({
               Solo borradores
             </label>
           )}
+          {acta ? null : (
+            <label className="flex items-center gap-1 text-[12px] text-muted" title="Con qué modelo de Claude habla esta conversación. Puedes cambiarlo cuando quieras: vale desde tu siguiente mensaje.">
+              <Icon name="sparkles" className="h-3.5 w-3.5" />
+              <select className="cursor-pointer rounded-md bg-transparent py-1 pr-1 text-[12px] text-muted hover:bg-hover hover:text-ink" value={model} onChange={(e) => pickModel(e.target.value)}>
+                {MODEL_OPTIONS.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {modelShortLabel(m.id)}
+                  </option>
+                ))}
+                {MODEL_OPTIONS.some((m) => m.id === model) ? null : <option value={model}>{model}</option>}
+              </select>
+            </label>
+          )}
           <div className="ml-auto flex gap-2">
             {working ? (
               <Button variant="danger" onClick={() => run && call('chat.stop', run.id)}>
@@ -683,4 +740,26 @@ function Context({ item }: { item: Item }) {
       ) : null}
     </div>
   )
+}
+
+/** Ancho del panel de Claude: se guarda en este Mac para que se quede como lo dejaste. */
+const PANEL_DEFAULT = 420
+const PANEL_MIN = 320
+const PANEL_KEY = 'chatPanelWidth'
+const clampWidth = (w: number) => Math.round(Math.max(PANEL_MIN, Math.min(w, window.innerWidth - 360)))
+
+function usePanelWidth(): [number, (w: number) => void] {
+  const [width, setWidth] = useState(() => clampWidth(Number(localStorage.getItem(PANEL_KEY)) || PANEL_DEFAULT))
+  useEffect(() => {
+    // Si la ventana se hace pequeña, que el panel no tape la página.
+    const fit = () => setWidth((w) => clampWidth(w))
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [])
+  const set = (w: number) => {
+    const v = clampWidth(w)
+    setWidth(v)
+    localStorage.setItem(PANEL_KEY, String(v))
+  }
+  return [width, set]
 }

@@ -16,3 +16,14 @@ export const MODEL_OPTIONS: { id: string; label: string }[] = [
 export function modelFor(tier: ModelTier, s: Pick<Settings, 'model' | 'quickModel'>): string {
   return tier === 'quick' ? s.quickModel || DEFAULT_QUICK_MODEL : s.model || DEFAULT_STRONG_MODEL
 }
+
+/** Modelo que se usa en una conversación del chat: el que elegiste en el panel si es uno conocido; si no, el potente de Ajustes. */
+export function chatModel(picked: unknown, s: Pick<Settings, 'model' | 'quickModel'>): string {
+  return typeof picked === 'string' && MODEL_OPTIONS.some((m) => m.id === picked) ? picked : modelFor('strong', s)
+}
+
+/** Nombre corto para enseñarlo en el chat: «Opus 5.5». */
+export function modelShortLabel(id: string): string {
+  const m = MODEL_OPTIONS.find((o) => o.id === id)
+  return m ? m.label.split(' · ')[0] : id
+}

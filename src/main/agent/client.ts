@@ -148,6 +148,8 @@ export interface SessionOptions {
   canUseTool: CanUseTool
   connectors?: 'enabled' | string[]
   tier?: ModelTier
+  /** Modelo concreto (p. ej. el elegido en el chat); si falta, el del «tier». */
+  model?: string
   effort?: EffortLevel
   /** Carpeta desde la que trabaja (por defecto, tu carpeta personal). */
   cwd?: string
@@ -202,7 +204,7 @@ export async function openSession(o: SessionOptions): Promise<AgentSession> {
   const q = query({
     prompt: input(),
     options: {
-      model: modelFor(o.tier ?? 'strong', s),
+      model: o.model ?? modelFor(o.tier ?? 'strong', s),
       systemPrompt: { type: 'preset', preset: 'claude_code', append: o.system },
       tools: { type: 'preset', preset: 'claude_code' },
       skills: 'all',
