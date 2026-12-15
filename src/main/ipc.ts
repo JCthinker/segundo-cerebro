@@ -16,7 +16,7 @@ import { connectorLabel, listClaudeConnectors } from './agent/connectors'
 import { parsePermissions } from '@shared/permissions'
 import { dayRange, generateBrief } from './agent/brief'
 import { antigravityStatus } from './agent/antigravity'
-import { extractToInbox } from './agent/extract'
+import { extractNote, noteClosed, noteEdited } from './note-extract'
 import { chatClose, chatSend, chatStart, chatStop } from './agent/chat'
 import { pastChats } from '../shared/chats'
 import { claudeUsage } from './agent/usage'
@@ -46,17 +46,6 @@ async function withAi<T>(fn: () => Promise<T>): Promise<T> {
     markAiFailure(e)
     throw new Error(friendlyError(e))
   }
-}
-
-async function extractNote(id: string, force = false): Promise<number> {
-  const note = db.getNote(id)
-  if (!note || (!force && !db.noteNeedsExtraction(id))) return 0
-  const n = await withAi(() =>
-    extractToInbox({ text: `${note.title}\n\n${note.plain}`, sourceType: 'note', sourceRef: note.id, label: `nota «${note.title || 'sin título'}»` })
-  )
-  db.markNoteExtracted(id)
-  dataChanged('items')
-  return n
 }
 
 function todayView(): TodayView {
@@ -247,6 +236,7 @@ const api: Record<string, (...args: any[]) => unknown> = {
   },
   'notes.save': (id: string, title: string, json: string, plain: string) => {
     const n = db.saveNote(id, title, json, plain)
+    noteEdited(id)
     dataChanged('notes') // para que la lista y las migas de pan muestren el título nuevo
     return n
   },
@@ -260,7 +250,12 @@ const api: Record<string, (...args: any[]) => unknown> = {
     dataChanged('notes')
     return ok
   },
-  'notes.extract': (id: string, force?: boolean) => extractNote(id, !!force),
+  'notes.extract': (id: string) => extractNote(id),
+  /** Se sale de la nota: si ha cambiado, Claude la lee (sin hacer esperar a la pantalla). */
+  'notes.closed': (id: string) => {
+    noteClosed(id)
+    return true
+  },
   'notes.search': (q: string) => db.searchNotes(q, 20),
   'meeting.note': (eventId: string) => {
     const e = db.listEvents(dayRange(addDays(toDay(new Date()), -30)).from, dayRange(addDays(toDay(new Date()), 60)).to).find((x) => x.id === eventId)

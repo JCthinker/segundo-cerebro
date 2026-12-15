@@ -6,6 +6,7 @@ import { moveOldNewsToList } from './novedades'
 import { updateSettings } from './settings'
 import { registerIpc } from './ipc'
 import { startScheduler } from './scheduler'
+import { readPendingNotes } from './note-extract'
 import { enabledConnectorNames } from './agent/connectors'
 import { agentEnv } from './agent/client'
 import { registerCaptureShortcut } from './shortcut'
@@ -19,6 +20,7 @@ const here = import.meta.dirname
 if (process.env.CEREBRO_DATA_DIR) app.setPath('userData', process.env.CEREBRO_DATA_DIR)
 let main: BrowserWindow | null = null
 let captureWin: BrowserWindow | null = null
+let quitting = false
 
 function load(win: BrowserWindow, hash = ''): void {
   const devUrl = process.env['ELECTRON_RENDERER_URL']
@@ -48,7 +50,11 @@ function createMain(): void {
     webPreferences
   })
   main.once('ready-to-show', () => main?.show())
-  main.on('closed', () => (main = null))
+  main.on('closed', () => {
+    main = null
+    // Cerrar la ventana también cierra la nota. Si la app se está cerrando, se lee al volver a abrirla.
+    if (!quitting) readPendingNotes()
+  })
   main.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) void shell.openExternal(url)
     return { action: 'deny' }
@@ -104,6 +110,7 @@ app.whenReady().then(() => {
   createMain()
   registerCaptureShortcut(toggleCapture)
   if (!demo) startScheduler()
+  readPendingNotes()
   startUpdater()
   startClaudeLink()
   connectClaudeDesktop()
@@ -121,6 +128,7 @@ app.whenReady().then(() => {
   })
 })
 
+app.on('before-quit', () => (quitting = true))
 app.on('will-quit', () => globalShortcut.unregisterAll())
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()

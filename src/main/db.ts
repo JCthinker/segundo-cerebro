@@ -162,12 +162,6 @@ export function moveNote(id: string, parentId: string | null): boolean {
 export function markNoteExtracted(id: string): void {
   db.prepare('UPDATE notes SET extracted_at = ? WHERE id = ?').run(now(), id)
 }
-export function noteNeedsExtraction(id: string): boolean {
-  const r = db.prepare('SELECT updated_at, extracted_at FROM notes WHERE id = ?').get(id) as
-    | { updated_at: string; extracted_at: string | null }
-    | undefined
-  return !!r && (!r.extracted_at || r.extracted_at < r.updated_at)
-}
 export function searchNotes(q: string, limit = 8): { id: string; title: string; snippet: string }[] {
   const terms = q
     .split(/\s+/)

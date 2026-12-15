@@ -5,3 +5,13 @@ export function deleteNoteQuestion(title: string, inside: number): string {
     inside > 0 ? ` También se borrarán ${inside === 1 ? 'la nota' : `las ${inside} notas`} que tiene dentro.` : ''
   return `¿Borrar ${name}?${children} No se puede deshacer.`
 }
+
+/** Al guardar cambios, la nota queda pendiente de que Claude la lea cuando se cierre. */
+export function addPendingNote(pending: string[], id: string): string[] {
+  return pending.includes(id) ? pending : [...pending, id]
+}
+
+/** Tras leerla deja de estar pendiente, salvo que se haya vuelto a editar mientras Claude la leía. */
+export function settlePendingNote(pending: string[], id: string, readVersion: string, currentVersion: string | null): string[] {
+  return currentVersion !== null && currentVersion !== readVersion ? pending : pending.filter((p) => p !== id)
+}

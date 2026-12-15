@@ -20,8 +20,6 @@ import {
 import { useNav } from "../nav";
 import { Workflow, WORKFLOW_NOTE_ID } from "./Workflow";
 
-const EXTRACT_AFTER_MS = 4000;
-
 /** Agrupa las notas por la nota en la que están metidas. Las de primer nivel van con la clave ''. */
 function childrenMap(notes: Note[]): Map<string, Note[]> {
   const ids = new Set(notes.map((n) => n.id));
@@ -300,8 +298,8 @@ export function Notes({ ai }: { ai: AiStatus | null }) {
                 </Button>
               }
             >
-              Mientras escribes, Claude detecta lo que tienes que hacer y te lo
-              propone en el dashboard.
+              Al cerrar la nota, Claude detecta lo que tienes que hacer y lo
+              añade a tu lista.
             </Empty>
           </div>
         )}
@@ -331,7 +329,6 @@ function NoteView({
   const [saved, setSaved] = useState(true);
   const draft = useRef<{ json: string; plain: string } | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const extractTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const { data: allItems = [] } = useData<Item[]>(
     "items.list",
     [{}],
@@ -341,9 +338,9 @@ function NoteView({
     (i) => i.sourceRef === id && i.status !== "dismissed",
   );
 
-  const extract = useAction((force: boolean) =>
-    call<number>("notes.extract", id, force),
-  );
+  const extract = useAction(() => call<number>("notes.extract", id));
+  const aiOk = useRef(false);
+  aiOk.current = !!ai?.ok;
 
   useEffect(() => {
     void call<Note>("notes.get", id).then((n) => {
@@ -352,8 +349,10 @@ function NoteView({
     });
     return () => {
       clearTimeout(saveTimer.current);
-      clearTimeout(extractTimer.current);
-      void flush();
+      // Al salir de la nota se guarda y, si ha cambiado, Claude la lee una sola vez.
+      void flush().then(() => {
+        if (aiOk.current) void call("notes.closed", id);
+      });
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
@@ -380,16 +379,7 @@ function NoteView({
     dirty.current = true;
     setSaved(false);
     clearTimeout(saveTimer.current);
-    clearTimeout(extractTimer.current);
-    saveTimer.current = setTimeout(() => {
-      void flush().then(() => {
-        if (ai?.ok)
-          extractTimer.current = setTimeout(
-            () => void extract.run(false),
-            EXTRACT_AFTER_MS,
-          );
-      });
-    }, 700);
+    saveTimer.current = setTimeout(() => void flush(), 700);
   };
 
   if (!note) return null;
@@ -409,7 +399,7 @@ function NoteView({
             size="sm"
             variant="ghost"
             busy={extract.busy}
-            onClick={() => flush().then(() => extract.run(true))}
+            onClick={() => flush().then(() => extract.run())}
           >
             <Icon name="sparkles" className="text-clay" /> Analizar ahora
           </Button>
@@ -504,7 +494,7 @@ function NoteView({
             </div>
           ))
         ) : (
-          <p className="text-[12.5px] text-faint">Nada todavía.</p>
+          <p className="text-[12.5px] text-faint">Nada todavía. Claude lee la nota cuando sales de ella.</p>
         )}
       </div>
     </div>
