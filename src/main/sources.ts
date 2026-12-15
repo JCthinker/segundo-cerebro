@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { basename, extname } from 'node:path'
 import { toDay } from '@shared/dates'
+import { CONNECTOR_CAL_EVERY, waitedEnough } from '@shared/pace'
 import type { Source } from '@shared/types'
 import * as db from './db'
 import { loadIcs, parseIcs, toCalendarEvents, type ConnectorEvent } from './calendar'
@@ -80,7 +81,6 @@ const EVENTS_SCHEMA = {
 const CAL_ROLE = `Eres el lector de calendario del «segundo cerebro». Usa SOLO herramientas de lectura del calendario para listar los eventos del usuario en el rango pedido (todos sus calendarios principales). No crees, cambies ni borres nada. Omite los eventos cancelados o rechazados. Devuelve las horas exactamente como las da el calendario, con su zona horaria.`
 
 const lastConnectorSync = new Map<string, number>()
-const CONNECTOR_CAL_EVERY = 25 * 60_000
 
 /** Trae las reuniones de las conexiones de calendario de claude.ai a la lista de eventos. */
 export async function syncConnectorCalendars(force = false): Promise<number> {
@@ -95,7 +95,7 @@ export async function syncConnectorCalendars(force = false): Promise<number> {
       db.replaceEvents(connectorEventsSourceId(name), [])
       continue
     }
-    if (!force && Date.now() - (lastConnectorSync.get(name) ?? 0) < CONNECTOR_CAL_EVERY) continue
+    if (!force && !waitedEnough(lastConnectorSync.get(name), CONNECTOR_CAL_EVERY, Date.now())) continue
     const from = new Date()
     from.setDate(from.getDate() - 1)
     from.setHours(0, 0, 0, 0)
@@ -111,6 +111,7 @@ export async function syncConnectorCalendars(force = false): Promise<number> {
             ? { behavior: 'allow', updatedInput: input }
             : { behavior: 'deny', message: 'Esta sincronización es de solo lectura.' },
         outputSchema: EVENTS_SCHEMA as unknown as Record<string, unknown>,
+        tier: 'quick',
         effort: 'low',
         maxTurns: 10
       })
@@ -161,6 +162,7 @@ export async function syncMcpSource(source: Source): Promise<number> {
           ? { behavior: 'allow', updatedInput: input }
           : { behavior: 'deny', message: 'Esta sincronización es de solo lectura.' },
       outputSchema: TOOL_ITEMS_SCHEMA,
+      tier: 'quick',
       effort: 'medium',
       maxTurns: 15
     })

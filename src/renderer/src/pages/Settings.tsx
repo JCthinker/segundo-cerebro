@@ -113,7 +113,7 @@ export function Settings({ ai, onAi }: { ai: AiStatus | null; onAi: (s: AiStatus
 
       <SectionLabel>Brief matinal</SectionLabel>
       <Card className="p-4">
-        <Field label="Preparar el brief automáticamente a las" hint="Mientras la app esté abierta. También sincroniza los calendarios cada 30 minutos.">
+        <Field label="Preparar el brief automáticamente a las" hint="Mientras la app esté abierta. También actualiza los calendarios: los de tu cuenta de Claude cada 2 horas y los demás cada 30 minutos.">
           <select className={`${inputBase} w-40`} value={s.briefHour} onChange={(e) => update.run({ briefHour: Number(e.target.value) })}>
             <option value={-1}>Nunca</option>
             {Array.from({ length: 13 }, (_, i) => i + 6).map((h) => (

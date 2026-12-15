@@ -1,4 +1,5 @@
 import { toDay } from '@shared/dates'
+import { BRIEF_RETRY_AFTER, waitedEnough } from '@shared/pace'
 import * as db from './db'
 import { generateBrief } from './agent/brief'
 import { markAiFailure, markAiOk } from './agent/client'
@@ -10,8 +11,9 @@ import { maybePlanMeasurements } from './measure'
 import { maybeReviewNews } from './novedades'
 
 let briefRunning = false
+let briefFailedAt: number | null = null
 
-/** Mientras la app está abierta: brief matinal, calendarios cada 30 minutos, novedades cada 2 horas y Jira cada 3. */
+/** Mientras la app está abierta: brief matinal, calendarios cada 30 minutos (los de la cuenta de Claude, cada 2 horas), novedades cada 2 horas y Jira cada 3. */
 export function startScheduler(): void {
   void syncAllCalendars()
   setInterval(() => void syncAllCalendars(), 30 * 60_000)
@@ -38,12 +40,15 @@ async function maybeMorningBrief(): Promise<void> {
   if (now.getHours() < s.briefHour) return
   const existing = db.getBrief(toDay(now))
   if (existing?.byAI) return
+  if (!waitedEnough(briefFailedAt, BRIEF_RETRY_AFTER, now.getTime())) return
   briefRunning = true
   try {
     await generateBrief(true)
+    briefFailedAt = null
     markAiOk()
     dataChanged('brief')
   } catch (e) {
+    briefFailedAt = Date.now()
     markAiFailure(e)
   } finally {
     briefRunning = false
