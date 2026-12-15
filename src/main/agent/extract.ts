@@ -1,4 +1,5 @@
 import { onlyNew, toolFromRef } from '@shared/dedupe'
+import { detectedRef } from '@shared/notes'
 import type { Item, ItemKind, SourceType } from '@shared/types'
 import * as db from '../db'
 import { baseSystem } from './context'
@@ -170,7 +171,7 @@ export async function saveProposals(
 ): Promise<number> {
   const existing = existingForDedupe()
   const candidates = items.map((x) => {
-    const ref = x.ref || sourceRef
+    const ref = detectedRef(sourceType, sourceRef, x.ref)
     return { ...x, sourceRef: ref, sourceSnippet: x.snippet || null, sourceTool: x.tool?.trim() || sourceTool || toolFromRef(ref) }
   })
   const fresh = await dropRewordings(onlyNew(candidates, existing), existing)

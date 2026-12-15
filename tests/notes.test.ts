@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addPendingNote, deleteNoteQuestion, settlePendingNote, splitDetected } from '../src/shared/notes'
+import { addPendingNote, deleteNoteQuestion, detectedRef, settlePendingNote, splitDetected } from '../src/shared/notes'
 import type { Item } from '../src/shared/types'
 
 describe('deleteNoteQuestion', () => {
@@ -49,5 +49,12 @@ describe('tareas detectadas en una nota', () => {
     const items = [item('a', { needsReview: true, status: 'dismissed' })]
     expect(splitDetected(items, 'n1')).toEqual({ toReview: [], rest: [] })
     expect(ids(splitDetected(items, 'n1', ['a']).toReview)).toEqual(['a'])
+  })
+
+  it('lo que sale de una nota apunta a la nota aunque mencione un ticket o un enlace', () => {
+    expect(detectedRef('note', 'n1', 'https://docs.google.com/document/d/x')).toBe('n1')
+    expect(detectedRef('note', 'n1', 'FP-12')).toBe('n1')
+    expect(detectedRef('mcp', null, 'FP-12')).toBe('FP-12')
+    expect(detectedRef('transcript', 'Acta', null)).toBe('Acta')
   })
 })

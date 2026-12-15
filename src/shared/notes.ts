@@ -1,4 +1,4 @@
-import type { Item } from './types'
+import type { Item, SourceType } from './types'
 
 /**
  * Lo que Claude sacó de la nota, separado: lo que falta por aceptar o rechazar (arriba, con botones)
@@ -8,6 +8,14 @@ export function splitDetected(items: Item[], noteId: string, justRejected: strin
   const mine = items.filter((i) => i.sourceRef === noteId)
   const toReview = mine.filter((i) => (i.status === 'dismissed' ? justRejected.includes(i.id) : !!i.needsReview && i.status !== 'done'))
   return { toReview, rest: mine.filter((i) => i.status !== 'dismissed' && !toReview.includes(i)) }
+}
+
+/**
+ * De dónde sale una tarea detectada. Lo de una nota siempre apunta a la nota, aunque el texto mencione
+ * un ticket o un enlace: si no, la sugerencia no aparecería dentro de ella.
+ */
+export function detectedRef(sourceType: SourceType, sourceRef: string | null, found: string | null | undefined): string | null {
+  return sourceType === 'note' && sourceRef ? sourceRef : found || sourceRef
 }
 
 /** Texto de la pregunta que se hace siempre antes de borrar una nota. */
