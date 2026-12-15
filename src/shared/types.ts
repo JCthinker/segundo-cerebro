@@ -23,6 +23,8 @@ export interface Item {
   tag?: ItemTag | null
   /** Para «Añadir contexto»: el ticket ROAD donde va (se puede cambiar). */
   targetKey?: string | null
+  /** Salió de una nota y aún no has dicho si la aceptas (ya está en tu lista igualmente). */
+  needsReview?: boolean
   createdAt: string
   updatedAt: string
   doneAt: string | null

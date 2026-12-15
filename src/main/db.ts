@@ -69,6 +69,8 @@ export function openDb(file: string): void {
   if (!itemCols.some((c) => c.name === 'dismiss_reason')) db.exec('ALTER TABLE items ADD COLUMN dismiss_reason TEXT')
   if (!itemCols.some((c) => c.name === 'tag')) db.exec('ALTER TABLE items ADD COLUMN tag TEXT')
   if (!itemCols.some((c) => c.name === 'target_key')) db.exec('ALTER TABLE items ADD COLUMN target_key TEXT')
+  // Tareas sacadas de una nota que aún no has aceptado o rechazado; las de antes se dan por aceptadas.
+  if (!itemCols.some((c) => c.name === 'needs_review')) db.exec('ALTER TABLE items ADD COLUMN needs_review INTEGER NOT NULL DEFAULT 0')
   // Ya no se guardan la persona ni el área de las tareas.
   if (itemCols.some((c) => c.name === 'person')) db.exec('ALTER TABLE items DROP COLUMN person')
   if (itemCols.some((c) => c.name === 'area_id')) db.exec('ALTER TABLE items DROP COLUMN area_id')
@@ -181,13 +183,13 @@ export function searchNotes(q: string, limit = 8): { id: string; title: string; 
 type ItemRow = {
   id: string; kind: ItemKind; title: string; due_date: string | null; prep_days: number
   status: ItemStatus; source_type: SourceType; source_ref: string | null
-  source_snippet: string | null; source_tool: string | null; context: string | null; dismiss_reason: string | null; tag: string | null; target_key: string | null; created_at: string; updated_at: string; done_at: string | null
+  source_snippet: string | null; source_tool: string | null; context: string | null; dismiss_reason: string | null; tag: string | null; needs_review?: number; target_key: string | null; created_at: string; updated_at: string; done_at: string | null
 }
 const toItem = (r: ItemRow): Item => ({
   id: r.id, kind: r.kind, title: r.title, dueDate: r.due_date, prepDays: r.prep_days,
   status: r.status, sourceType: r.source_type, sourceRef: r.source_ref,
   sourceSnippet: r.source_snippet, sourceTool: r.source_tool ?? null,
-  context: r.context ?? null, dismissReason: r.dismiss_reason ?? null, tag: r.tag === 'producto' || r.tag === 'jc' ? r.tag : null, targetKey: r.target_key ?? null, createdAt: r.created_at, updatedAt: r.updated_at, doneAt: r.done_at
+  context: r.context ?? null, dismissReason: r.dismiss_reason ?? null, tag: r.tag === 'producto' || r.tag === 'jc' ? r.tag : null, targetKey: r.target_key ?? null, needsReview: !!r.needs_review, createdAt: r.created_at, updatedAt: r.updated_at, doneAt: r.done_at
 })
 
 export function listItems(filter: { status?: ItemStatus[]; kind?: ItemKind[] } = {}): Item[] {
@@ -214,12 +216,12 @@ export function createItem(p: NewItem): Item {
   const id = randomUUID()
   const t = now()
   db.prepare(
-    `INSERT INTO items(id, kind, title, due_date, prep_days, status, source_type, source_ref, source_snippet, source_tool, context, tag, target_key, created_at, updated_at, done_at)
-     VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO items(id, kind, title, due_date, prep_days, status, source_type, source_ref, source_snippet, source_tool, context, tag, target_key, needs_review, created_at, updated_at, done_at)
+     VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     id, p.kind, p.title.trim(), defaultDueDate(p.kind, p.dueDate, toDay(new Date())), p.prepDays ?? 0,
     p.status ?? 'active', p.sourceType ?? 'manual', p.sourceRef ?? null, p.sourceSnippet ?? null, p.sourceTool ?? null,
-    p.context?.trim() || null, p.tag ?? null, p.targetKey ?? null, t, t, null
+    p.context?.trim() || null, p.tag ?? null, p.targetKey ?? null, p.needsReview ? 1 : 0, t, t, null
   )
   return getItem(id)!
 }
@@ -232,10 +234,10 @@ export function updateItem(id: string, patch: Partial<Omit<Item, 'id' | 'created
   // El motivo de descarte solo tiene sentido mientras siga descartado.
   if (patch.status && patch.status !== 'dismissed') next.dismissReason = null
   db.prepare(
-    `UPDATE items SET kind=?, title=?, due_date=?, prep_days=?, status=?, source_type=?, source_ref=?, source_snippet=?, context=?, dismiss_reason=?, tag=?, target_key=?, updated_at=?, done_at=? WHERE id=?`
+    `UPDATE items SET kind=?, title=?, due_date=?, prep_days=?, status=?, source_type=?, source_ref=?, source_snippet=?, context=?, dismiss_reason=?, tag=?, target_key=?, needs_review=?, updated_at=?, done_at=? WHERE id=?`
   ).run(
     next.kind, next.title, next.dueDate, next.prepDays, next.status, next.sourceType,
-    next.sourceRef, next.sourceSnippet, next.context?.trim() || null, next.dismissReason?.trim() || null, next.tag ?? null, next.targetKey ?? null, next.updatedAt, next.doneAt, id
+    next.sourceRef, next.sourceSnippet, next.context?.trim() || null, next.dismissReason?.trim() || null, next.tag ?? null, next.targetKey ?? null, next.needsReview ? 1 : 0, next.updatedAt, next.doneAt, id
   )
   return getItem(id)
 }

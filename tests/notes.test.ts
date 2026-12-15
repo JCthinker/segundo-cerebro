@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { addPendingNote, deleteNoteQuestion, settlePendingNote } from '../src/shared/notes'
+import { addPendingNote, deleteNoteQuestion, settlePendingNote, splitDetected } from '../src/shared/notes'
+import type { Item } from '../src/shared/types'
 
 describe('deleteNoteQuestion', () => {
   it('pregunta aunque la nota no tenga nada dentro', () => {
@@ -31,5 +32,22 @@ describe('notas pendientes de que Claude las lea al cerrarlas', () => {
 
   it('una nota borrada no se queda pendiente', () => {
     expect(settlePendingNote(['a'], 'a', 'v1', null)).toEqual([])
+  })
+})
+
+describe('tareas detectadas en una nota', () => {
+  const item = (id: string, p: Partial<Item> = {}) => ({ id, sourceRef: 'n1', status: 'active', ...p }) as Item
+  const ids = (l: Item[]) => l.map((i) => i.id)
+
+  it('separa lo que falta por aceptar o rechazar de lo ya aceptado o hecho', () => {
+    const r = splitDetected([item('nueva', { needsReview: true }), item('aceptada'), item('hecha', { needsReview: true, status: 'done' }), item('otra', { sourceRef: 'n2', needsReview: true })], 'n1')
+    expect(ids(r.toReview)).toEqual(['nueva'])
+    expect(ids(r.rest)).toEqual(['aceptada', 'hecha'])
+  })
+
+  it('lo rechazado desaparece, pero lo recién rechazado se queda para poder deshacer', () => {
+    const items = [item('a', { needsReview: true, status: 'dismissed' })]
+    expect(splitDetected(items, 'n1')).toEqual({ toReview: [], rest: [] })
+    expect(ids(splitDetected(items, 'n1', ['a']).toReview)).toEqual(['a'])
   })
 })

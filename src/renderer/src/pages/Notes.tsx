@@ -3,10 +3,9 @@ import { ReviewNote } from "../components/ReviewNote";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AiStatus, Item, Note } from "@shared/types";
 import { KIND_LABEL } from "@shared/types";
-import { deleteNoteQuestion } from "@shared/notes";
+import { deleteNoteQuestion, splitDetected } from "@shared/notes";
 import { call, useAction, useData } from "../api";
 import { NoteEditor } from "../components/Editor";
-import { DismissButton } from "../components/Dismiss";
 import { DuePill } from "../components/ItemRow";
 import {
   Button,
@@ -334,8 +333,12 @@ function NoteView({
     [{}],
     ["items"],
   );
-  const detected = allItems.filter(
-    (i) => i.sourceRef === id && i.status !== "dismissed",
+  const [justRejected, setJustRejected] = useState<string[]>([]);
+  useEffect(() => setJustRejected([]), [id]);
+  const { toReview, rest: detected } = splitDetected(
+    allItems,
+    id,
+    justRejected,
   );
 
   const extract = useAction(() => call<number>("notes.extract", id));
@@ -437,6 +440,10 @@ function NoteView({
           schedule();
         }}
       />
+      <Suggestions
+        items={toReview}
+        onReject={(i) => setJustRejected((r) => [...r, i.id])}
+      />
       <NoteEditor
         noteId={id}
         contentJson={note.contentJson}
@@ -459,7 +466,11 @@ function NoteView({
             </span>
           ) : null}
         </div>
-        {detected.length ? (
+        {toReview.length && !detected.length ? (
+          <p className="text-[12.5px] text-faint">
+            Acepta o rechaza arriba lo que Claude ha visto.
+          </p>
+        ) : detected.length ? (
           detected.map((i) => (
             <div
               key={i.id}
@@ -473,24 +484,9 @@ function NoteView({
               </button>
               <Pill>{KIND_LABEL[i.kind]}</Pill>
               <DuePill item={i} />
-              {i.status === "proposed" ? (
-                <>
-                  <DismissButton item={i} label="Descartar" />
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    onClick={() =>
-                      call("items.update", i.id, { status: "active" })
-                    }
-                  >
-                    Confirmar
-                  </Button>
-                </>
-              ) : (
-                <Pill tone={i.status === "done" ? "success" : "info"}>
-                  {i.status === "done" ? "Hecho" : "Activo"}
-                </Pill>
-              )}
+              <Pill tone={i.status === "done" ? "success" : "info"}>
+                {i.status === "done" ? "Hecho" : "En tu lista"}
+              </Pill>
             </div>
           ))
         ) : (
@@ -498,6 +494,83 @@ function NoteView({
         )}
       </div>
     </div>
+  );
+}
+
+/** Lo que Claude ha sacado de la nota: se acepta o se rechaza con un clic. */
+function Suggestions({
+  items,
+  onReject,
+}: {
+  items: Item[];
+  onReject: (i: Item) => void;
+}) {
+  const { editItem } = useNav();
+  if (!items.length) return null;
+  return (
+    <section
+      aria-label="Tareas que Claude ha visto en esta nota"
+      className="mb-5 rounded-xl border border-line bg-raised px-3 py-2"
+    >
+      <div className="flex items-center gap-2 py-1 text-[12.5px] font-medium text-muted">
+        <Icon name="sparkles" className="text-clay" /> Claude ha visto esto en
+        la nota
+      </div>
+      {items.map((i) => {
+        const rejected = i.status === "dismissed";
+        return (
+          <div
+            key={i.id}
+            className="flex items-center gap-2 border-t border-line py-2"
+          >
+            <button
+              className={`min-w-0 flex-1 text-left text-[13px] hover:underline ${rejected ? "text-faint line-through" : ""}`}
+              onClick={() => editItem(i)}
+            >
+              {i.title}
+            </button>
+            {rejected ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() =>
+                  void call("items.update", i.id, { status: "active" })
+                }
+              >
+                Deshacer
+              </Button>
+            ) : (
+              <>
+                <DuePill item={i} />
+                <Button
+                  size="sm"
+                  title="Quitarla también del dashboard"
+                  onClick={() => {
+                    onReject(i);
+                    void call("items.update", i.id, { status: "dismissed" });
+                  }}
+                >
+                  <Icon name="x" /> Rechazar
+                </Button>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  title="Dejarla en tu lista"
+                  onClick={() =>
+                    void call("items.update", i.id, {
+                      status: "active",
+                      needsReview: false,
+                    })
+                  }
+                >
+                  <Icon name="check" /> Aceptar
+                </Button>
+              </>
+            )}
+          </div>
+        );
+      })}
+    </section>
   );
 }
 

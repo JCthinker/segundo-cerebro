@@ -186,7 +186,9 @@ export async function saveProposals(
       sourceRef: x.sourceRef,
       sourceSnippet: x.sourceSnippet,
       sourceTool: x.sourceTool,
-      context: x.context?.trim() || null
+      context: x.context?.trim() || null,
+      // Lo que sale de una nota se puede aceptar o rechazar en la propia nota.
+      needsReview: sourceType === 'note'
     })
   }
   return fresh.length
