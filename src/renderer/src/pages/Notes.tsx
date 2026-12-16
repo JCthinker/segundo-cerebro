@@ -459,6 +459,7 @@ function NoteView({
       />
       <NoteEditor
         noteId={id}
+        notes={notes}
         contentJson={note.contentJson}
         onChange={(json, plain) => {
           draft.current = { json, plain };

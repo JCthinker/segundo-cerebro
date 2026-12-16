@@ -2,6 +2,7 @@ import { connectorLabel, enabledConnectorNames } from './connectors'
 import { agentEnv } from './client'
 import { createSdkMcpServer, tool, type McpServerConfig, type SdkMcpToolDefinition } from '@anthropic-ai/claude-agent-sdk'
 import { z } from 'zod'
+import { textForAi } from '@shared/mentions'
 import * as db from '../db'
 import { dataChanged } from '../events'
 import { getSettings } from '../settings'
@@ -23,7 +24,7 @@ export function cerebroServer(opts: { allowWrites: boolean; onChange?: () => voi
     tool('get_note', 'Lee una nota completa por id.', { id: z.string() }, async ({ id }) => {
       const n = db.getNote(id)
       if (n && !n.aiReadable) return json({ error: 'Nota privada: el usuario no deja que la IA la lea. No la busques por otro camino.' })
-      return json(n ? { id: n.id, title: n.title, text: n.plain, updatedAt: n.updatedAt } : { error: 'No existe' })
+      return json(n ? { id: n.id, title: n.title, text: textForAi(n, db.getNote), updatedAt: n.updatedAt } : { error: 'No existe' })
     }),
     tool(
       'list_items',

@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { BubbleMenu } from '@tiptap/react/menus'
 import type { Editor } from '@tiptap/react'
@@ -10,29 +10,68 @@ import Image from '@tiptap/extension-image'
 import { Table, TableRow, TableHeader, TableCell } from '@tiptap/extension-table'
 import { parseCsv, shouldPasteAsImage } from '@shared/paste'
 import { isTableCommand, NEW_TABLE } from '@shared/note-commands'
+import { mentionOptions } from '@shared/mentions'
+import { toDay } from '@shared/dates'
+import type { Note } from '@shared/types'
 import { imageFiles, toDataUrl } from '../images'
+import { Mention, MentionMenu, MentionNotes, type MentionMenuState } from './Mentions'
 
 export function NoteEditor({
   noteId,
   contentJson,
+  notes,
   onChange
 }: {
   noteId: string
+  /** Todas las notas, para poder mencionarlas con @. */
+  notes: Note[]
   contentJson: string
   onChange: (json: string, plain: string) => void
 }) {
+  const notesRef = useRef(notes)
+  notesRef.current = notes
+  // El menú de la @: las teclas llegan por el editor, así que lo último se guarda también en una referencia.
+  const [menu, setMenuState] = useState<{ state: MentionMenuState; index: number } | null>(null)
+  const menuRef = useRef(menu)
+  const setMenu = (m: typeof menu) => {
+    menuRef.current = m
+    setMenuState(m)
+  }
+  const showMenu = (p: { items: MentionMenuState['items']; clientRect?: (() => DOMRect | null) | null; command: MentionMenuState['choose'] }) =>
+    setMenu(p.items.length ? { state: { items: p.items, rect: () => p.clientRect?.() ?? null, choose: p.command }, index: 0 } : null)
+
   const editor = useEditor(
     {
       extensions: [
         StarterKit,
         TaskList,
         TaskItem.configure({ nested: true }),
-        Placeholder.configure({ placeholder: 'Escribe… Usa # para títulos, - para listas, [] para tareas, /tabla para una tabla. Puedes pegar imágenes y tablas.' }),
+        Placeholder.configure({ placeholder: 'Escribe… Usa # para títulos, - para listas, [] para tareas, /tabla para una tabla, @ para una fecha u otra nota. Puedes pegar imágenes y tablas.' }),
         Image.configure({ allowBase64: true }),
         Table.configure({ resizable: true, cellMinWidth: 60 }),
         TableRow,
         TableHeader,
-        TableCell
+        TableCell,
+        Mention.configure({
+          suggestion: {
+            items: ({ query }) => mentionOptions(query, notesRef.current, noteId, toDay(new Date())),
+            render: () => ({
+              onStart: showMenu,
+              onUpdate: showMenu,
+              onExit: () => setMenu(null),
+              onKeyDown: ({ event }) => {
+                const m = menuRef.current
+                if (!m) return false
+                const n = m.state.items.length
+                if (event.key === 'ArrowDown') setMenu({ ...m, index: (m.index + 1) % n })
+                else if (event.key === 'ArrowUp') setMenu({ ...m, index: (m.index + n - 1) % n })
+                else if (event.key === 'Enter' || event.key === 'Tab') m.state.choose(m.state.items[m.index])
+                else return false
+                return true
+              }
+            })
+          }
+        })
       ],
       content: parse(contentJson),
       editorProps: {
@@ -78,6 +117,7 @@ export function NoteEditor({
           return true
         }
       },
+      onBlur: () => setMenu(null),
       onUpdate: ({ editor }) => onChange(JSON.stringify(editor.getJSON()), editor.getText({ blockSeparator: '\n' }))
     },
     [noteId]
@@ -87,7 +127,10 @@ export function NoteEditor({
   useEffect(() => () => editor?.destroy(), [editor])
   return (
     <div className="note-editor">
-      <EditorContent editor={editor} />
+      <MentionNotes.Provider value={notes}>
+        <EditorContent editor={editor} />
+      </MentionNotes.Provider>
+      {menu ? <MentionMenu menu={menu.state} index={menu.index} onHover={(index) => setMenu({ ...menu, index })} /> : null}
       {editor && <TableMenu editor={editor} />}
     </div>
   )

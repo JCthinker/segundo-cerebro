@@ -1,4 +1,5 @@
 import { addPendingNote, PRIVATE_NOTE, settlePendingNote } from '@shared/notes'
+import { textForAi } from '@shared/mentions'
 import * as db from './db'
 import { dataChanged } from './events'
 import { friendlyError, markAiFailure, markAiOk } from './agent/client'
@@ -30,7 +31,7 @@ export async function extractNote(id: string): Promise<number> {
   let n = 0
   if (note) {
     try {
-      n = await extractToInbox({ text: `${note.title}\n\n${note.plain}`, sourceType: 'note', sourceRef: note.id, label: `nota «${note.title || 'sin título'}»` })
+      n = await extractToInbox({ text: `${note.title}\n\n${textForAi(note, db.getNote)}`, sourceType: 'note', sourceRef: note.id, label: `nota «${note.title || 'sin título'}»` })
       markAiOk()
     } catch (e) {
       markAiFailure(e)

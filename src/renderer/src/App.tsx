@@ -67,15 +67,21 @@ export function App() {
     if (open && !goal) pickTab(open.key)
     else openTab({ item, goal })
   }
+  const isBlank = (t: ChatTab | undefined) => !!t && !t.item && !t.run && !t.incoming && !tabInfo[t.key]?.runId
   const closeTab = (key: number) => {
     const rest = tabs.filter((t) => t.key !== key)
     setTabInfo(({ [key]: _, ...others }) => others)
-    // Nunca se queda vacío: al cerrar la última, sale una en blanco.
-    if (!rest.length) return (setTabs([]), openTab({ item: null }))
+    // Al cerrar la última conversación, el panel se pliega y deja una en blanco para cuando se vuelva a abrir.
+    if (rest.every(isBlank)) {
+      const blank = rest.at(-1) ?? { key: Date.now() + Math.random(), item: null }
+      setTabs([blank])
+      setActive(blank.key)
+      setShowChat(false)
+      return
+    }
     setTabs(rest)
     if (active === key) setActive(rest.at(-1)!.key)
   }
-  const isBlank = (t: ChatTab | undefined) => !!t && !t.item && !t.run && !t.incoming && !tabInfo[t.key]?.runId
   const [editing, setEditing] = useState<{ item: Item | null; defaults?: Partial<Item> } | null>(null)
   const [sheet, setSheet] = useState<string | null>(null)
   // Al abrir la nota de origen de una tarea: a dónde volver después.

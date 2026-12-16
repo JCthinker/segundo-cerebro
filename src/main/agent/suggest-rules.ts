@@ -1,3 +1,4 @@
+import { textForAi } from '@shared/mentions'
 import * as db from '../db'
 import { baseSystem } from './context'
 import { runAgent } from './client'
@@ -38,7 +39,7 @@ export async function suggestRules(): Promise<RuleSuggestion[]> {
     .listNotes()
     .filter((n) => n.aiReadable)
     .slice(0, 30)
-    .map((n) => `## ${n.title || 'Sin título'} (${n.updatedAt.slice(0, 10)})\n${n.plain.slice(0, 1500)}`)
+    .map((n) => `## ${n.title || 'Sin título'} (${n.updatedAt.slice(0, 10)})\n${textForAi(n, db.getNote).slice(0, 1500)}`)
     .join('\n\n')
   const items = db
     .listItems({ status: ['active', 'done', 'renegotiated'] })

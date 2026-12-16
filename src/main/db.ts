@@ -14,6 +14,7 @@ import type {
   SourceType
 } from '@shared/types'
 import { addDays, defaultDueDate, toDay } from '@shared/dates'
+import { textForAi } from '@shared/mentions'
 import { toolFromRef } from '@shared/dedupe'
 import { cleanNoteText, type ItemNote } from '@shared/item-notes'
 import { decrypt, encrypt } from './secrets'
@@ -179,12 +180,19 @@ export function searchNotes(q: string, limit = 8, forAi = false): { id: string; 
     .filter((w) => w.length > 1)
   if (!terms.length) return []
   const match = terms.map((w) => `"${w}"*`).join(' OR ')
-  return db
+  const hits = db
     .prepare(
       `SELECT note_id AS id, title, snippet(notes_fts, 2, '«', '»', '…', 24) AS snippet
        FROM notes_fts WHERE notes_fts MATCH ?${forAi ? ' AND note_id IN (SELECT id FROM notes WHERE ai_readable = 1)' : ''} ORDER BY rank LIMIT ?`
     )
     .all(match, limit) as { id: string; title: string; snippet: string }[]
+  if (!forAi) return hits
+  // Si la nota menciona una privada, el fragmento podría llevar su título: se da el principio de la nota sin él.
+  return hits.map((h) => {
+    const n = getNote(h.id)
+    const text = n ? textForAi(n, getNote) : ''
+    return n && text !== n.plain ? { ...h, snippet: text.slice(0, 200) } : h
+  })
 }
 
 // ---------- items ----------

@@ -1,6 +1,7 @@
 import { meetingNoteTitle } from '@shared/meetings'
 import { PRIVATE_NOTE } from '@shared/notes'
 import type { CalendarEvent } from '@shared/types'
+import { textForAi } from '@shared/mentions'
 import * as db from './db'
 import { baseSystem } from './agent/context'
 import { runAgent, setupError } from './agent/client'
@@ -94,7 +95,7 @@ export async function reviewNote(noteId: string): Promise<ReviewEntry[]> {
   const iniciativas = snap?.initiatives.map((i) => `${i.key} ${i.title} (${i.status})`) ?? []
   const r = await runAgent({
     system: baseSystem(REVIEW_ROLE),
-    prompt: `iniciativas:\n${iniciativas.join('\n') || '(Jira sin leer)'}\n\nNota «${note.title}»:\n${note.plain.slice(0, 20000)}`,
+    prompt: `iniciativas:\n${iniciativas.join('\n') || '(Jira sin leer)'}\n\nNota «${note.title}»:\n${textForAi(note, db.getNote).slice(0, 20000)}`,
     outputSchema: REVIEW_SCHEMA as unknown as Record<string, unknown>,
     tier: 'quick',
     effort: 'low',
