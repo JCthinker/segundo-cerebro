@@ -322,9 +322,14 @@ function NoteView({
   const [reviewing, setReviewing] = useState(false);
   const [note, setNote] = useState<Note | null>(null);
   const [title, setTitle] = useState("");
+  const aiReadable =
+    notes.find((n) => n.id === id)?.aiReadable ?? note?.aiReadable ?? true;
   useEffect(() => {
-    setScreenDetail(`nota «${title || "sin título"}»`);
-  }, [title]);
+    // Claude recibe lo que hay en pantalla: de una nota privada, ni el título.
+    setScreenDetail(
+      aiReadable ? `nota «${title || "sin título"}»` : "una nota privada",
+    );
+  }, [title, aiReadable]);
   const [saved, setSaved] = useState(true);
   const draft = useRef<{ json: string; plain: string } | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -398,23 +403,27 @@ function NoteView({
         ) : null}
         <div className="ml-auto flex items-center gap-1">
           <MoveTo notes={notes} id={id} />
-          <Button
-            size="sm"
-            variant="ghost"
-            busy={extract.busy}
-            onClick={() => flush().then(() => extract.run())}
-          >
-            <Icon name="sparkles" className="text-clay" /> Analizar ahora
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={!ai?.ok}
-            onClick={() => void flush().then(() => setReviewing(true))}
-            title="Claude separa lo que va a Jira (decisiones, tareas FP, preguntas) de lo que son encargos para ti"
-          >
-            <Icon name="route" /> Revisar y repartir
-          </Button>
+          {aiReadable ? (
+            <>
+              <Button
+                size="sm"
+                variant="ghost"
+                busy={extract.busy}
+                onClick={() => flush().then(() => extract.run())}
+              >
+                <Icon name="sparkles" className="text-clay" /> Analizar ahora
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={!ai?.ok}
+                onClick={() => void flush().then(() => setReviewing(true))}
+                title="Claude separa lo que va a Jira (decisiones, tareas FP, preguntas) de lo que son encargos para ti"
+              >
+                <Icon name="route" /> Revisar y repartir
+              </Button>
+            </>
+          ) : null}
           <Button
             size="sm"
             variant="ghost"
@@ -430,6 +439,10 @@ function NoteView({
           </Button>
         </div>
       </div>
+      <AiToggle
+        on={aiReadable}
+        onChange={(on) => void call("notes.setAiReadable", id, on)}
+      />
       <Breadcrumbs notes={notes} id={id} title={title} />
       <input
         className="mb-4 w-full bg-transparent text-[28px] font-semibold tracking-tight outline-none placeholder:text-faint"
@@ -490,10 +503,46 @@ function NoteView({
             </div>
           ))
         ) : (
-          <p className="text-[12.5px] text-faint">Nada todavía. Claude lee la nota cuando sales de ella.</p>
+          <p className="text-[12.5px] text-faint">
+            {aiReadable
+              ? "Nada todavía. Claude lee la nota cuando sales de ella."
+              : "Nota privada: la IA no la lee."}
+          </p>
         )}
       </div>
     </div>
+  );
+}
+
+/** Interruptor de cada nota: si la IA puede leerla o es privada. */
+function AiToggle({
+  on,
+  onChange,
+}: {
+  on: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  return (
+    <button
+      role="switch"
+      aria-checked={on}
+      onClick={() => onChange(!on)}
+      title={
+        on
+          ? "Apágalo para que la IA no lea esta nota ni la encuentre al buscar"
+          : "Enciéndelo para que la IA pueda leer esta nota"
+      }
+      className="mb-5 flex items-center gap-2 text-[12.5px] text-muted hover:text-ink"
+    >
+      <span
+        className={`flex h-4 w-7 shrink-0 items-center rounded-full p-0.5 transition-colors ${on ? "bg-clay" : "bg-line-strong"}`}
+      >
+        <span
+          className={`h-3 w-3 rounded-full bg-white transition-transform ${on ? "translate-x-3" : ""}`}
+        />
+      </span>
+      {on ? "La IA puede leerla" : "Nota privada: la IA no puede leerla"}
+    </button>
   );
 }
 

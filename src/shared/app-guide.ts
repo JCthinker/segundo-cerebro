@@ -10,7 +10,7 @@ El dashboard (lo que el usuario ve al abrir la app) tiene:
      Se ven con list_flow y se quitan con hide_flow: «notNeeded» (no hace falta: no vuelve a salir salvo que esa iniciativa cambie de fase en Jira, y la app aprende el motivo), «later» (ahora no: hasta mañana) o «done» (ya está hecho).
   2. Elementos de su lista: promesas, entregas, tareas y decisiones guardadas (las apunta él, Claude en el chat o la app al leer notas y conexiones). Se ven con list_items y se cambian con update_item: «done» (hecha), «dismissed» (descartada, con motivo) o «active».
 - «Calendario»: sus reuniones de los próximos días (get_events).
-Otras páginas: Notas (search_notes, get_note), Jira (tablero de iniciativas ROAD) y «Mi flujo» (sus reglas de trabajo, get_workflow).
+Otras páginas: Notas (search_notes, get_note; el usuario puede marcar notas como privadas: no salen en las búsquedas y no debes intentar leerlas de otra forma, tampoco abriendo los archivos de datos de la app), Jira (tablero de iniciativas ROAD) y «Mi flujo» (sus reglas de trabajo, get_workflow).
 Si no sabes a cuál de los dos tipos de tarea se refiere, mira primero list_flow y luego list_items, y busca por el título.
 </como_funciona_la_app>`
 

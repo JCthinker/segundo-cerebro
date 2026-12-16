@@ -250,6 +250,11 @@ const api: Record<string, (...args: any[]) => unknown> = {
     dataChanged('notes')
     return ok
   },
+  'notes.setAiReadable': (id: string, on: boolean) => {
+    db.setNoteAiReadable(id, on)
+    dataChanged('notes')
+    return true
+  },
   'notes.extract': (id: string) => extractNote(id),
   /** Se sale de la nota: si ha cambiado, Claude la lee (sin hacer esperar a la pantalla). */
   'notes.closed': (id: string) => {

@@ -18,10 +18,11 @@ export function cerebroServer(opts: { allowWrites: boolean; onChange?: () => voi
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const tools: SdkMcpToolDefinition<any>[] = [
     tool('search_notes', 'Busca en las notas del usuario por palabras. Devuelve id, título y un fragmento.', { query: z.string() }, async ({ query }) =>
-      json(db.searchNotes(query))
+      json(db.searchNotes(query, 8, true))
     ),
     tool('get_note', 'Lee una nota completa por id.', { id: z.string() }, async ({ id }) => {
       const n = db.getNote(id)
+      if (n && !n.aiReadable) return json({ error: 'Nota privada: el usuario no deja que la IA la lea. No la busques por otro camino.' })
       return json(n ? { id: n.id, title: n.title, text: n.plain, updatedAt: n.updatedAt } : { error: 'No existe' })
     }),
     tool(

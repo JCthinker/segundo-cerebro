@@ -36,6 +36,7 @@ const SCHEMA = {
 export async function suggestRules(): Promise<RuleSuggestion[]> {
   const notes = db
     .listNotes()
+    .filter((n) => n.aiReadable)
     .slice(0, 30)
     .map((n) => `## ${n.title || 'Sin título'} (${n.updatedAt.slice(0, 10)})\n${n.plain.slice(0, 1500)}`)
     .join('\n\n')

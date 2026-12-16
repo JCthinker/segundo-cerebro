@@ -1,4 +1,4 @@
-import { addPendingNote, settlePendingNote } from '@shared/notes'
+import { addPendingNote, PRIVATE_NOTE, settlePendingNote } from '@shared/notes'
 import * as db from './db'
 import { dataChanged } from './events'
 import { friendlyError, markAiFailure, markAiOk } from './agent/client'
@@ -26,6 +26,7 @@ export function noteEdited(id: string): void {
 /** Lee la nota ahora mismo, esté pendiente o no («Analizar ahora»). */
 export async function extractNote(id: string): Promise<number> {
   const note = db.getNote(id)
+  if (note && !note.aiReadable) throw new Error(PRIVATE_NOTE)
   let n = 0
   if (note) {
     try {
@@ -47,7 +48,8 @@ let queue: Promise<void> = Promise.resolve()
 
 export function noteClosed(id: string): void {
   queue = queue.then(async () => {
-    if (pendingNotes().includes(id)) await extractNote(id).catch(() => undefined)
+    // Las privadas no se leen; siguen pendientes por si vuelves a dejar que la IA las lea.
+    if (pendingNotes().includes(id) && db.getNote(id)?.aiReadable !== false) await extractNote(id).catch(() => undefined)
   })
 }
 

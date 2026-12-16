@@ -1,4 +1,5 @@
 import { meetingNoteTitle } from '@shared/meetings'
+import { PRIVATE_NOTE } from '@shared/notes'
 import type { CalendarEvent } from '@shared/types'
 import * as db from './db'
 import { baseSystem } from './agent/context'
@@ -87,6 +88,7 @@ Relaciona cada cosa con su iniciativa de ROAD cuando esté clara, usando solo la
 export async function reviewNote(noteId: string): Promise<ReviewEntry[]> {
   const note = db.getNote(noteId)
   if (!note) throw new Error('No encuentro la nota.')
+  if (!note.aiReadable) throw setupError(PRIVATE_NOTE)
   if (note.plain.trim().length < 10) throw setupError('La nota está casi vacía.')
   const snap = getSnapshot()
   const iniciativas = snap?.initiatives.map((i) => `${i.key} ${i.title} (${i.status})`) ?? []

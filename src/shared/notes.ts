@@ -26,6 +26,9 @@ export function deleteNoteQuestion(title: string, inside: number): string {
   return `¿Borrar ${name}?${children} No se puede deshacer.`
 }
 
+/** Lo que se dice si se intenta analizar una nota que no se deja leer a la IA. */
+export const PRIVATE_NOTE = 'Esta nota es privada: la IA no puede leerla. Activa «La IA puede leerla» arriba si quieres que lo haga.'
+
 /** Al guardar cambios, la nota queda pendiente de que Claude la lea cuando se cierre. */
 export function addPendingNote(pending: string[], id: string): string[] {
   return pending.includes(id) ? pending : [...pending, id]

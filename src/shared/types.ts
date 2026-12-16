@@ -35,6 +35,8 @@ export interface Note {
   /** Nota dentro de la que está (null = en el nivel principal). */
   parentId: string | null
   title: string
+  /** false = nota privada: la IA no la lee, ni la busca, ni sabe su título. */
+  aiReadable: boolean
   contentJson: string
   plain: string
   createdAt: string

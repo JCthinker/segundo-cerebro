@@ -62,6 +62,8 @@ export function openDb(file: string): void {
   // Notas dentro de notas: columna añadida después; se crea si falta.
   const noteCols = db.prepare('PRAGMA table_info(notes)').all() as { name: string }[]
   if (!noteCols.some((c) => c.name === 'parent_id')) db.exec('ALTER TABLE notes ADD COLUMN parent_id TEXT')
+  // Notas que la IA no puede leer; las de antes siguen siendo legibles.
+  if (!noteCols.some((c) => c.name === 'ai_readable')) db.exec('ALTER TABLE notes ADD COLUMN ai_readable INTEGER NOT NULL DEFAULT 1')
   // Nombre de la herramienta de donde sale una tarea (Slack, Gmail…): añadido después.
   const itemCols = db.prepare('PRAGMA table_info(items)').all() as { name: string }[]
   if (!itemCols.some((c) => c.name === 'source_tool')) db.exec('ALTER TABLE items ADD COLUMN source_tool TEXT')
@@ -106,9 +108,10 @@ export function setSetting(key: string, value: string | null): void {
 }
 
 // ---------- notes ----------
-type NoteRow = { id: string; parent_id: string | null; title: string; content_json: string; plain: string; created_at: string; updated_at: string }
+type NoteRow = { id: string; parent_id: string | null; title: string; content_json: string; plain: string; created_at: string; updated_at: string; ai_readable: number }
 const toNote = (r: NoteRow): Note => ({
   parentId: r.parent_id ?? null,
+  aiReadable: !!r.ai_readable,
   id: r.id, title: r.title, contentJson: r.content_json, plain: r.plain, createdAt: r.created_at, updatedAt: r.updated_at
 })
 
@@ -161,10 +164,15 @@ export function moveNote(id: string, parentId: string | null): boolean {
   db.prepare('UPDATE notes SET parent_id = ? WHERE id = ?').run(parentId, id)
   return true
 }
+/** Deja o no que la IA lea la nota. No cuenta como editarla. */
+export function setNoteAiReadable(id: string, on: boolean): void {
+  db.prepare('UPDATE notes SET ai_readable = ? WHERE id = ?').run(on ? 1 : 0, id)
+}
 export function markNoteExtracted(id: string): void {
   db.prepare('UPDATE notes SET extracted_at = ? WHERE id = ?').run(now(), id)
 }
-export function searchNotes(q: string, limit = 8): { id: string; title: string; snippet: string }[] {
+/** Con forAi, las notas privadas no salen: úsalo siempre que el resultado vaya a la IA. */
+export function searchNotes(q: string, limit = 8, forAi = false): { id: string; title: string; snippet: string }[] {
   const terms = q
     .split(/\s+/)
     .map((w) => w.replace(/["*^():]/g, ''))
@@ -174,7 +182,7 @@ export function searchNotes(q: string, limit = 8): { id: string; title: string; 
   return db
     .prepare(
       `SELECT note_id AS id, title, snippet(notes_fts, 2, '«', '»', '…', 24) AS snippet
-       FROM notes_fts WHERE notes_fts MATCH ? ORDER BY rank LIMIT ?`
+       FROM notes_fts WHERE notes_fts MATCH ?${forAi ? ' AND note_id IN (SELECT id FROM notes WHERE ai_readable = 1)' : ''} ORDER BY rank LIMIT ?`
     )
     .all(match, limit) as { id: string; title: string; snippet: string }[]
 }
