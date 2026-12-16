@@ -1,13 +1,28 @@
 import type { Item, SourceType } from './types'
 
+/** Motivo con el que se quitan las tareas que «Revisar y repartir» sustituye: no las has rechazado tú. */
+export const REPLACED_BY_REVIEW = 'Repartido al revisar la nota'
+
 /**
- * Lo que Claude sacó de la nota, separado: lo que falta por aceptar o rechazar (arriba, con botones)
- * y lo demás (abajo). Lo rechazado desaparece, salvo lo recién rechazado, que se puede deshacer.
+ * Lo que Claude sacó de la nota, separado: lo que falta por aceptar o rechazar (a la vista, con botones),
+ * lo ya aceptado y lo rechazado, que se queda en la nota para poder recuperarlo cuando sea.
+ * Lo recién rechazado sigue en su sitio, entre lo pendiente, hasta salir de la nota.
  */
-export function splitDetected(items: Item[], noteId: string, justRejected: string[] = []): { toReview: Item[]; rest: Item[] } {
-  const mine = items.filter((i) => i.sourceRef === noteId)
+export function splitDetected(
+  items: Item[],
+  noteId: string,
+  justRejected: string[] = []
+): { toReview: Item[]; accepted: Item[]; rejected: Item[] } {
+  const mine = items.filter((i) => i.sourceRef === noteId && !(i.status === 'dismissed' && i.dismissReason === REPLACED_BY_REVIEW))
   const toReview = mine.filter((i) => (i.status === 'dismissed' ? justRejected.includes(i.id) : !!i.needsReview && i.status !== 'done'))
-  return { toReview, rest: mine.filter((i) => i.status !== 'dismissed' && !toReview.includes(i)) }
+  const others = mine.filter((i) => !toReview.includes(i))
+  return { toReview, accepted: others.filter((i) => i.status !== 'dismissed'), rejected: others.filter((i) => i.status === 'dismissed') }
+}
+
+/** Texto de la línea plegada de la nota: «3 aceptadas · 1 rechazada». */
+export function decidedLabel(accepted: number, rejected: number): string {
+  const part = (n: number, word: string): string | null => (n ? `${n} ${word}${n === 1 ? '' : 's'}` : null)
+  return [part(accepted, 'aceptada'), part(rejected, 'rechazada')].filter(Boolean).join(' · ')
 }
 
 /**

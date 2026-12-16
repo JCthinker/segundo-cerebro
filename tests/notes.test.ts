@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addPendingNote, deleteNoteQuestion, detectedRef, settlePendingNote, splitDetected } from '../src/shared/notes'
+import { addPendingNote, decidedLabel, deleteNoteQuestion, detectedRef, REPLACED_BY_REVIEW, settlePendingNote, splitDetected } from '../src/shared/notes'
 import type { Item } from '../src/shared/types'
 
 describe('deleteNoteQuestion', () => {
@@ -42,13 +42,25 @@ describe('tareas detectadas en una nota', () => {
   it('separa lo que falta por aceptar o rechazar de lo ya aceptado o hecho', () => {
     const r = splitDetected([item('nueva', { needsReview: true }), item('aceptada'), item('hecha', { needsReview: true, status: 'done' }), item('otra', { sourceRef: 'n2', needsReview: true })], 'n1')
     expect(ids(r.toReview)).toEqual(['nueva'])
-    expect(ids(r.rest)).toEqual(['aceptada', 'hecha'])
+    expect(ids(r.accepted)).toEqual(['aceptada', 'hecha'])
   })
 
-  it('lo rechazado desaparece, pero lo recién rechazado se queda para poder deshacer', () => {
+  it('lo rechazado se queda en la nota para recuperarlo; lo recién rechazado no se mueve de sitio', () => {
     const items = [item('a', { needsReview: true, status: 'dismissed' })]
-    expect(splitDetected(items, 'n1')).toEqual({ toReview: [], rest: [] })
+    expect(splitDetected(items, 'n1')).toEqual({ toReview: [], accepted: [], rejected: items })
     expect(ids(splitDetected(items, 'n1', ['a']).toReview)).toEqual(['a'])
+    expect(splitDetected(items, 'n1', ['a']).rejected).toEqual([])
+  })
+
+  it('lo sustituido al revisar y repartir no cuenta como rechazado', () => {
+    const items = [item('a', { status: 'dismissed', dismissReason: REPLACED_BY_REVIEW })]
+    expect(splitDetected(items, 'n1')).toEqual({ toReview: [], accepted: [], rejected: [] })
+  })
+
+  it('resume lo ya decidido en una línea', () => {
+    expect(decidedLabel(3, 1)).toBe('3 aceptadas · 1 rechazada')
+    expect(decidedLabel(1, 0)).toBe('1 aceptada')
+    expect(decidedLabel(0, 2)).toBe('2 rechazadas')
   })
 
   it('lo que sale de una nota apunta a la nota aunque mencione un ticket o un enlace', () => {

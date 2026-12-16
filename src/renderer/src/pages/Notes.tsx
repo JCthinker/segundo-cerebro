@@ -3,7 +3,7 @@ import { ReviewNote } from "../components/ReviewNote";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AiStatus, Item, Note } from "@shared/types";
 import { KIND_LABEL } from "@shared/types";
-import { deleteNoteQuestion, splitDetected } from "@shared/notes";
+import { decidedLabel, deleteNoteQuestion, splitDetected } from "@shared/notes";
 import { call, useAction, useData } from "../api";
 import { NoteEditor } from "../components/Editor";
 import { DuePill } from "../components/ItemRow";
@@ -340,7 +340,7 @@ function NoteView({
   );
   const [justRejected, setJustRejected] = useState<string[]>([]);
   useEffect(() => setJustRejected([]), [id]);
-  const { toReview, rest: detected } = splitDetected(
+  const { toReview, accepted, rejected } = splitDetected(
     allItems,
     id,
     justRejected,
@@ -457,7 +457,7 @@ function NoteView({
         items={toReview}
         onReject={(i) => setJustRejected((r) => [...r, i.id])}
       />
-      <InYourList items={detected} />
+      <Decided accepted={accepted} rejected={rejected} />
       <NoteEditor
         noteId={id}
         notes={notes}
@@ -584,10 +584,16 @@ function Suggestions({
   );
 }
 
-/** Lo ya aceptado de la nota, plegado en una línea para no estorbar al escribir. */
-function InYourList({ items }: { items: Item[] }) {
+/** Lo ya aceptado o rechazado, plegado en una línea para no estorbar al escribir. Lo rechazado se puede recuperar. */
+function Decided({
+  accepted,
+  rejected,
+}: {
+  accepted: Item[];
+  rejected: Item[];
+}) {
   const { editItem } = useNav();
-  if (!items.length) return null;
+  if (!accepted.length && !rejected.length) return null;
   return (
     <details className="group mb-5 text-[12.5px] text-muted">
       <summary className="flex cursor-pointer list-none items-center gap-1.5 hover:text-ink [&::-webkit-details-marker]:hidden">
@@ -595,12 +601,10 @@ function InYourList({ items }: { items: Item[] }) {
           name="chevron"
           className="h-3.5 w-3.5 transition-transform group-open:rotate-90"
         />
-        {items.length === 1
-          ? "1 tarea ya aceptada"
-          : `${items.length} tareas ya aceptadas`}
+        {decidedLabel(accepted.length, rejected.length)}
       </summary>
       <div className="mt-1 pl-5">
-        {items.map((i) => (
+        {accepted.map((i) => (
           <div
             key={i.id}
             className="flex items-center gap-2 border-b border-line py-2 last:border-0"
@@ -616,6 +620,29 @@ function InYourList({ items }: { items: Item[] }) {
             <Pill tone={i.status === "done" ? "success" : "info"}>
               {i.status === "done" ? "Hecho" : "En tu lista"}
             </Pill>
+          </div>
+        ))}
+        {rejected.map((i) => (
+          <div
+            key={i.id}
+            className="flex items-center gap-2 border-b border-line py-2 last:border-0"
+          >
+            <button
+              className="min-w-0 flex-1 text-left text-[13px] text-faint line-through hover:underline"
+              onClick={() => editItem(i)}
+            >
+              {i.title}
+            </button>
+            <Pill>Rechazada</Pill>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() =>
+                void call("items.update", i.id, { status: "active" })
+              }
+            >
+              Deshacer
+            </Button>
           </div>
         ))}
       </div>

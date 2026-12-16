@@ -1,6 +1,7 @@
 import { dialog, ipcMain, shell, BrowserWindow } from 'electron'
 import { readFile, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
+import { REPLACED_BY_REVIEW } from '@shared/notes'
 import { isImagePath, localPath, opensSafely } from '@shared/files'
 import { addDays, toDay } from '@shared/dates'
 import { rankItems, scoreItem } from '@shared/priority'
@@ -275,7 +276,7 @@ const api: Record<string, (...args: any[]) => unknown> = {
     const note = db.getNote(id)
     // Lo que la detección automática había sacado de esta nota queda sustituido por lo que repartes ahora.
     for (const i of db.listItems({ status: ['active'] }).filter((x) => x.sourceType === 'note' && x.sourceRef === id))
-      db.updateItem(i.id, { status: 'dismissed', dismissReason: 'Repartido al revisar la nota' })
+      db.updateItem(i.id, { status: 'dismissed', dismissReason: REPLACED_BY_REVIEW })
     for (const e of chosen.filter((x) => x.tag === 'ENCARGO'))
       db.createItem({ kind: 'promise', title: e.text + (e.person ? ` (${e.person})` : ''), dueDate: null, prepDays: 0, status: 'active', sourceType: 'note', sourceRef: id, sourceSnippet: null, sourceTool: null, context: `De la nota «${note?.title ?? ''}»` })
     addRoadNotes(
