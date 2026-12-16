@@ -318,7 +318,7 @@ function NoteView({
   notes: Note[];
   onCreateChild: () => void;
 }) {
-  const { go, editItem } = useNav();
+  const { go } = useNav();
   const [reviewing, setReviewing] = useState(false);
   const [note, setNote] = useState<Note | null>(null);
   const [title, setTitle] = useState("");
@@ -457,6 +457,7 @@ function NoteView({
         items={toReview}
         onReject={(i) => setJustRejected((r) => [...r, i.id])}
       />
+      <InYourList items={detected} />
       <NoteEditor
         noteId={id}
         notes={notes}
@@ -470,47 +471,6 @@ function NoteView({
       {reviewing ? <ReviewNote noteId={id} title={title} onClose={() => setReviewing(false)} /> : null}
 
       <SubNotes notes={notes} id={id} onCreate={onCreateChild} />
-
-      <div className="mt-10 border-t border-line pt-4">
-        <div className="mb-2 flex items-center gap-2 text-[12.5px] font-medium text-muted">
-          <Icon name="sparkles" className="text-clay" /> Detectado en esta nota
-          {!ai?.ok ? (
-            <span className="font-normal text-faint">
-              · conecta Claude en Ajustes para que se detecte solo
-            </span>
-          ) : null}
-        </div>
-        {toReview.length && !detected.length ? (
-          <p className="text-[12.5px] text-faint">
-            Acepta o rechaza arriba lo que Claude ha visto.
-          </p>
-        ) : detected.length ? (
-          detected.map((i) => (
-            <div
-              key={i.id}
-              className="flex items-center gap-2 border-b border-line py-2 last:border-0"
-            >
-              <button
-                className={`flex-1 text-left text-[13px] hover:underline ${i.status === "done" ? "text-faint line-through" : ""}`}
-                onClick={() => editItem(i)}
-              >
-                {i.title}
-              </button>
-              <Pill>{KIND_LABEL[i.kind]}</Pill>
-              <DuePill item={i} />
-              <Pill tone={i.status === "done" ? "success" : "info"}>
-                {i.status === "done" ? "Hecho" : "En tu lista"}
-              </Pill>
-            </div>
-          ))
-        ) : (
-          <p className="text-[12.5px] text-faint">
-            {aiReadable
-              ? "Nada todavía. Claude lee la nota cuando sales de ella."
-              : "Nota privada: la IA no la lee."}
-          </p>
-        )}
-      </div>
     </div>
   );
 }
@@ -621,6 +581,45 @@ function Suggestions({
         );
       })}
     </section>
+  );
+}
+
+/** Lo ya aceptado de la nota, plegado en una línea para no estorbar al escribir. */
+function InYourList({ items }: { items: Item[] }) {
+  const { editItem } = useNav();
+  if (!items.length) return null;
+  return (
+    <details className="group mb-5 text-[12.5px] text-muted">
+      <summary className="flex cursor-pointer list-none items-center gap-1.5 hover:text-ink [&::-webkit-details-marker]:hidden">
+        <Icon
+          name="chevron"
+          className="h-3.5 w-3.5 transition-transform group-open:rotate-90"
+        />
+        {items.length === 1
+          ? "1 tarea ya aceptada"
+          : `${items.length} tareas ya aceptadas`}
+      </summary>
+      <div className="mt-1 pl-5">
+        {items.map((i) => (
+          <div
+            key={i.id}
+            className="flex items-center gap-2 border-b border-line py-2 last:border-0"
+          >
+            <button
+              className={`min-w-0 flex-1 text-left text-[13px] hover:underline ${i.status === "done" ? "text-faint line-through" : "text-ink"}`}
+              onClick={() => editItem(i)}
+            >
+              {i.title}
+            </button>
+            <Pill>{KIND_LABEL[i.kind]}</Pill>
+            <DuePill item={i} />
+            <Pill tone={i.status === "done" ? "success" : "info"}>
+              {i.status === "done" ? "Hecho" : "En tu lista"}
+            </Pill>
+          </div>
+        ))}
+      </div>
+    </details>
   );
 }
 
