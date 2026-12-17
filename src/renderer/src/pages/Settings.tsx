@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { AiStatus, Settings as S } from '@shared/types'
 import { antigravityModel, type AntigravityStatus } from '@shared/antigravity'
 import { MODEL_OPTIONS } from '@shared/models'
+import { accountLabel, MAIN_ACCOUNT, type ClaudeAccount } from '@shared/accounts'
 import { call, useAction, useData } from '../api'
 import { useUpdateStatus } from '../components/UpdateBanner'
 import { Button, Card, ErrorNote, Field, Icon, inputBase, inputCls, PageHeader, SectionLabel } from '../components/ui'
@@ -67,6 +68,7 @@ export function Settings({ ai, onAi }: { ai: AiStatus | null; onAi: (s: AiStatus
             ) : null}
           </div>
         ) : null}
+        {s.aiMode === 'claude-code' ? <Accounts /> : null}
         <Field label="Modelo para leer y elegir qué hacer" hint="Detecta tareas en tus canales y prepara el plan del día. Basta uno barato.">
           <ModelSelect value={s.quickModel} onChange={(quickModel) => update.run({ quickModel })} antigravity={agy?.models ?? []} />
         </Field>
@@ -192,5 +194,62 @@ function ModelSelect({ value, onChange, antigravity = [] }: { value: string; onC
       ) : null}
       {known ? null : <option value={value}>{antigravityModel(value) ?? value}</option>}
     </select>
+  )
+}
+
+type AccountRow = ClaudeAccount & { inUse: boolean; restUntil: string | null }
+
+const timeLabel = (iso: string) => new Date(iso).toLocaleString('es-ES', { weekday: 'long', hour: '2-digit', minute: '2-digit' })
+
+/** Varias cuentas de Claude: se usan en orden y, si una se queda sin uso, sigue la siguiente. */
+function Accounts() {
+  const { data, reload } = useData<{ accounts: AccountRow[] }>('accounts.list', [], ['settings'])
+  const add = useAction(async () => {
+    await call('accounts.add')
+    reload()
+  })
+  const remove = useAction(async (id: string) => {
+    await call('accounts.remove', id)
+    reload()
+  })
+  const accounts = data?.accounts ?? []
+  return (
+    <div className="space-y-2 border-t border-line pt-3">
+      <div>
+        <div className="font-medium">Cuentas de Claude</div>
+        <div className="text-[12.5px] text-muted">
+          Se usan en este orden. Si una llega a su límite de uso, la app sigue sola con la siguiente y vuelve a la primera cuando se recupera. Para que lea Jira, Slack o el correo con
+          otra cuenta, esa cuenta también tiene que tener esas conexiones en claude.ai.
+        </div>
+      </div>
+      <ul className="space-y-1.5">
+        {accounts.map((a, i) => (
+          <li key={a.id} className="flex items-center gap-2 text-[13px]">
+            <span className="w-4 text-faint tabular-nums">{i + 1}.</span>
+            <span className="flex-1 truncate">
+              {accountLabel(a, i)}
+              {a.id === MAIN_ACCOUNT ? <span className="text-faint"> · la de este Mac</span> : null}
+            </span>
+            {a.restUntil ? (
+              <span className="text-[12px] text-warning">Sin uso hasta el {timeLabel(a.restUntil)}</span>
+            ) : a.inUse && accounts.length > 1 ? (
+              <span className="text-[12px] text-success">En uso</span>
+            ) : null}
+            {a.id !== MAIN_ACCOUNT ? (
+              <Button size="sm" variant="ghost" disabled={remove.busy} onClick={() => remove.run(a.id)}>
+                Quitar
+              </Button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      <div className="flex items-center gap-3">
+        <Button busy={add.busy} onClick={() => add.run()}>
+          Añadir otra cuenta
+        </Button>
+        {add.busy ? <span className="text-[12.5px] text-muted">Inicia sesión con la otra cuenta en el navegador que se ha abierto…</span> : null}
+      </div>
+      <ErrorNote>{add.error ?? remove.error}</ErrorNote>
+    </div>
   )
 }

@@ -24,6 +24,7 @@ export function UsageMeter() {
   if (!u?.available) return null
   return (
     <div className="space-y-1.5 px-2.5 pt-2" title={u.plan ? `Plan ${u.plan}` : undefined}>
+      {u.account ? <div className="truncate text-[11px] text-faint">Usando {u.account}</div> : null}
       {u.windows.slice(0, 3).map((w) => (
         <div key={w.label} title={resetLabel(w.resetsAt) || undefined}>
           <div className="flex text-[11px] text-faint">

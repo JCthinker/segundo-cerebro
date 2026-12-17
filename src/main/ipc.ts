@@ -21,6 +21,7 @@ import { extractNote, noteClosed, noteEdited } from './note-extract'
 import { chatClose, chatSend, chatStart, chatStop } from './agent/chat'
 import { pastChats } from '../shared/chats'
 import { claudeUsage } from './agent/usage'
+import { accountsView, addAccount, refreshMainEmail, removeAccount } from './accounts'
 import { answerApproval, pendingForRun } from './agent/permissions-gate'
 import { appendToSection, suggestRules } from './agent/suggest-rules'
 import { capture, connectorEventsSourceId, importFile, importTranscript, isCalendarConnector, syncConnectorCalendars, syncIcs, syncMcpSource } from './sources'
@@ -102,6 +103,12 @@ const api: Record<string, (...args: any[]) => unknown> = {
   'ai.test': () => testAi(),
   'antigravity.status': () => antigravityStatus(),
   'ai.usage': (refresh?: boolean) => claudeUsage(!!refresh),
+  'accounts.list': async () => {
+    await refreshMainEmail().catch(() => undefined)
+    return accountsView()
+  },
+  'accounts.add': () => addAccount(),
+  'accounts.remove': (id: string) => removeAccount(id),
   'onboarding.finish': (opts: { demo: boolean }) => {
     if (db.isEmpty()) (opts.demo ? seedDemo : seedTemplateOnly)()
     updateSettings({ onboarded: true })

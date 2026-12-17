@@ -184,6 +184,8 @@ export interface ClaudeUsage {
   windows: { label: string; percent: number; resetsAt: string | null }[]
   checkedAt: string
   detail?: string
+  /** Qué cuenta se está usando, si tienes más de una. */
+  account?: string
 }
 
 export interface AiStatus {

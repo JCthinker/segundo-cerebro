@@ -9,6 +9,8 @@ import { dataChanged, emit } from '../events'
 import { cerebroServer, connectedToolsSummary, userMcpServers } from './app-mcp'
 import { baseSystem } from './context'
 import { friendlyError, markAiFailure, markAiOk, openSession, type AgentSession } from './client'
+import { markExhausted } from '../accounts'
+import { isLimitError } from '@shared/accounts'
 import { makeGate } from './permissions-gate'
 import { chatModel } from '@shared/models'
 import { getSettings } from '../settings'
@@ -195,7 +197,13 @@ function handle(runId: string, s: Session, msg: SDKMessage): void {
     log(runId, { at, type: 'result', text: msg.result })
   } else {
     const detail = msg.subtype === 'success' ? msg.result : 'errors' in msg && Array.isArray(msg.errors) ? msg.errors.join('; ') : msg.subtype
-    log(runId, { at, type: 'error', text: friendlyError(new Error(detail || 'Algo ha fallado.')) })
+    // Si esta cuenta se ha quedado sin uso y hay otra, la conversación siguiente ya va con esa.
+    const switched = isLimitError(detail ?? '') && s.agent?.account && markExhausted(s.agent.account)
+    log(runId, {
+      at,
+      type: 'error',
+      text: switched ? 'Esta cuenta de Claude se ha quedado sin uso. Abre una conversación nueva y seguirá con tu otra cuenta.' : friendlyError(new Error(detail || 'Algo ha fallado.'))
+    })
   }
   if (!s.outstanding) setStatus(runId, msg.subtype === 'success' && !msg.is_error ? 'done' : 'error')
   dataChanged('items')

@@ -10,6 +10,8 @@ import { modelFor, type ModelTier } from '@shared/models'
 import { getApiKey, getSettings } from '../settings'
 import { askAntigravity } from './antigravity'
 import { connectorToolAllowed, enabledConnectorNames, isConnectorTool, knownConnectorNames } from './connectors'
+import { accountDir, claudeBinary, currentAccount, markExhausted } from '../accounts'
+import { isLimitError } from '@shared/accounts'
 
 export interface AgentEvent {
   type: 'text' | 'tool'
@@ -51,6 +53,19 @@ export interface RunAgentResult {
 
 export class AiUnavailableError extends Error {}
 
+/** La cuenta se ha quedado sin uso (resetsAt: cuándo se recupera, si Claude lo dice). */
+export class LimitError extends Error {
+  constructor(
+    message: string,
+    readonly resetsAt?: number
+  ) {
+    super(message)
+  }
+}
+
+/** Con qué cuenta trabaja esta ejecución (la apunta agentEnv en CEREBRO_ACCOUNT). */
+export const accountOf = (env: Record<string, string | undefined>) => env.CEREBRO_ACCOUNT
+
 export function agentEnv(): Record<string, string | undefined> {
   const s = getSettings()
   const env: Record<string, string | undefined> = { ...process.env, CLAUDE_AGENT_SDK_CLIENT_APP: 'segundo-cerebro/0.1.0' }
@@ -61,6 +76,10 @@ export function agentEnv(): Record<string, string | undefined> {
   } else {
     // Modo cuenta de Claude: que no se cuele una API key del entorno.
     delete env.ANTHROPIC_API_KEY
+    const id = currentAccount()
+    env.CEREBRO_ACCOUNT = id
+    const dir = accountDir(id)
+    if (dir) env.CLAUDE_CONFIG_DIR = dir
   }
   return env
 }
@@ -71,9 +90,7 @@ export function agentEnv(): Record<string, string | undefined> {
  */
 export function claudeExecutable(): { pathToClaudeCodeExecutable?: string } {
   if (!app.isPackaged) return {}
-  return {
-    pathToClaudeCodeExecutable: join(process.resourcesPath, 'app.asar.unpacked', 'node_modules', '@anthropic-ai', `claude-agent-sdk-${process.platform}-${process.arch}`, 'claude')
-  }
+  return { pathToClaudeCodeExecutable: claudeBinary() }
 }
 
 /** Por defecto solo se permiten las herramientas internas de la app. */
@@ -100,9 +117,23 @@ export async function runAgent(o: RunAgentOptions): Promise<RunAgentResult> {
   return runClaude(o)
 }
 
+/** Si la cuenta se queda sin uso, lo vuelve a intentar con la siguiente (mientras quede alguna libre). */
 async function runClaude(o: RunAgentOptions): Promise<RunAgentResult> {
+  for (;;) {
+    const env = agentEnv()
+    try {
+      return await runClaudeWith(o, env)
+    } catch (e) {
+      const account = accountOf(env)
+      const limited = e instanceof LimitError || isLimitError(e instanceof Error ? e.message : String(e))
+      if (!limited || !account || o.abortController?.signal.aborted) throw e
+      if (!markExhausted(account, e instanceof LimitError ? e.resetsAt : undefined)) throw e
+    }
+  }
+}
+
+async function runClaudeWith(o: RunAgentOptions, env: Record<string, string | undefined>): Promise<RunAgentResult> {
   const s = getSettings()
-  const env = agentEnv()
   // Para saber qué conexiones hay (y quitar las apagadas) se buscan una vez y se guardan en caché.
   const usable = s.aiMode === 'claude-code' && o.connectors?.length ? await enabledConnectorNames(env) : []
   const allowed = o.connectors === 'enabled' ? usable : (o.connectors ?? []).filter((n) => usable.includes(n))
@@ -181,6 +212,8 @@ export interface SessionOptions {
 
 export interface AgentSession {
   q: Query
+  /** La cuenta de Claude con la que habla (si se usa cuenta y no API key). */
+  account?: string
   /** Le manda un mensaje (con imágenes, si las hay): si está trabajando, lo lee al terminar el paso en curso. */
   send(text: string, images?: string[]): void
   /** Termina la conversación (no queda guardada en Claude Code). */
@@ -258,6 +291,7 @@ export async function openSession(o: SessionOptions): Promise<AgentSession> {
 
   return {
     q,
+    account: accountOf(env),
     send(text, images) {
       inbox.push({ type: 'user', message: { role: 'user', content: messageContent(text, images) }, parent_tool_use_id: null })
       poke()
@@ -285,8 +319,13 @@ async function waitForConnectors(q: Query, allowed: string[]): Promise<void> {
 
 async function consume(q: Query, o: RunAgentOptions): Promise<RunAgentResult> {
   let lastText = ''
+  let limit: { resetsAt?: number } | null = null
+  const fail = (m: string) => (limit || isLimitError(m) ? new LimitError(m, limit?.resetsAt) : new Error(m))
   for await (const msg of q as AsyncIterable<SDKMessage>) {
-    if (msg.type === 'assistant') {
+    if (msg.type === 'rate_limit_event') {
+      if (msg.rate_limit_info.status === 'rejected') limit = { resetsAt: msg.rate_limit_info.resetsAt }
+    } else if (msg.type === 'assistant') {
+      if (msg.error === 'rate_limit') limit ??= {}
       for (const block of msg.message.content) {
         if (block.type === 'text' && block.text.trim() && !/not logged in|please run \/login/i.test(block.text)) {
           lastText = block.text
@@ -299,12 +338,13 @@ async function consume(q: Query, o: RunAgentOptions): Promise<RunAgentResult> {
       if (msg.subtype === 'success') {
         // Sin sesión o con error de API, el SDK devuelve "success" con is_error y el aviso como texto.
         if (msg.is_error || /not logged in|please run \/login/i.test(msg.result ?? '')) {
-          throw new Error(msg.result || `Error de la API (${msg.api_error_status ?? 'desconocido'})`)
+          if (msg.api_error_status === 429) limit ??= {}
+          throw fail(msg.result || `Error de la API (${msg.api_error_status ?? 'desconocido'})`)
         }
         return { text: msg.result || lastText, structured: msg.structured_output ?? null }
       }
       const errors = 'errors' in msg && Array.isArray(msg.errors) ? msg.errors.join('; ') : ''
-      throw new Error(explain(msg.subtype, errors))
+      throw fail(explain(msg.subtype, errors))
     }
   }
   throw new Error('El agente terminó sin dar resultado.')
@@ -319,13 +359,13 @@ function explain(subtype: string, detail: string): string {
 /** Traduce errores habituales (sin sesión, sin red…) a algo comprensible. */
 export function friendlyError(e: unknown): string {
   const m = e instanceof Error ? e.message : String(e)
+  if (e instanceof LimitError || isLimitError(m)) return 'Has llegado al límite de uso de Claude en todas tus cuentas. Inténtalo más tarde o añade otra en Ajustes.'
   if (/not logged in|login|authenticat|401|invalid api key|oauth/i.test(m)) {
     return getSettings().aiMode === 'api-key'
       ? 'La API key no es válida. Revísala en Ajustes.'
       : 'No hay sesión de Claude Code. Abre una terminal, ejecuta «claude» e inicia sesión, o usa una API key en Ajustes.'
   }
   if (/ENOTFOUND|ECONNREFUSED|network|fetch failed/i.test(m)) return 'No hay conexión con Claude. Revisa tu conexión a internet.'
-  if (/rate limit|429|usage limit/i.test(m)) return 'Has llegado al límite de uso de Claude. Inténtalo más tarde.'
   return m
 }
 
