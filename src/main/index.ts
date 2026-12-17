@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { isEmpty, openDb } from './db'
 import { seedDemo } from './seed'
 import { moveOldNewsToList } from './novedades'
-import { updateSettings } from './settings'
+import { moveToMorningOnly, updateSettings } from './settings'
 import { registerIpc } from './ipc'
 import { startScheduler } from './scheduler'
 import { readPendingNotes } from './note-extract'
@@ -106,6 +106,7 @@ app.whenReady().then(() => {
     updateSettings({ onboarded: true, briefHour: -1 })
   }
   moveOldNewsToList()
+  moveToMorningOnly()
   registerIpc()
   createMain()
   registerCaptureShortcut(toggleCapture)

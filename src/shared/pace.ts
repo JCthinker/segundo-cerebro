@@ -13,3 +13,15 @@ export const BRIEF_RETRY_AFTER = 60 * 60_000
 export function waitedEnough(last: number | null | undefined, wait: number, now: number): boolean {
   return last == null || now - last >= wait
 }
+
+/** Hora por defecto de la ronda de la mañana. */
+export const DEFAULT_MORNING_HOUR = 7
+
+/**
+ * ¿Toca ya la ronda de la mañana? Una vez al día, a partir de la hora elegida
+ * (si el Mac estaba dormido a esa hora, en cuanto se abra). -1 = nunca.
+ */
+export function morningDue(hour: number, now: Date, doneToday: boolean): boolean {
+  if (hour < 0 || doneToday) return false
+  return now.getHours() >= hour
+}

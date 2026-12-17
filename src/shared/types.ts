@@ -158,6 +158,8 @@ export interface Settings {
   /** Modelo barato: leer canales, detectar tareas y preparar el plan del día. */
   quickModel: string // uno de Claude, o de Antigravity («agy:…»)
   briefHour: number // 0-23, -1 = desactivado
+  /** Si está apagado (lo normal), la app solo se actualiza una vez al día, a la hora del brief. */
+  dayUpdates: boolean
   useClaudeCodeConnections: boolean
   /** Conexiones de la cuenta de claude.ai (p. ej. «claude.ai Gmail») que el usuario ha apagado. Las demás se usan. */
   claudeConnectorsOff: string[]

@@ -111,11 +111,14 @@ export function Settings({ ai, onAi }: { ai: AiStatus | null; onAi: (s: AiStatus
         </label>
       </Card>
 
-      <SectionLabel>Brief matinal</SectionLabel>
-      <Card className="p-4">
-        <Field label="Preparar el brief automáticamente a las" hint="Mientras la app esté abierta. También actualiza los calendarios: los de tu cuenta de Claude cada 2 horas y los demás cada 30 minutos.">
-          <select className={`${inputBase} w-40`} value={s.briefHour} onChange={(e) => update.run({ briefHour: Number(e.target.value) })}>
-            <option value={-1}>Nunca</option>
+      <SectionLabel>Cuándo se actualiza</SectionLabel>
+      <Card className="space-y-3 p-4">
+        <Field
+          label="Actualizar todo y preparar el día a las"
+          hint="Una vez al día: lee Jira, tus calendarios y tus herramientas, y te deja preparado todo lo pendiente. Si a esa hora el Mac estaba apagado o la app cerrada, lo hace en cuanto la abras."
+        >
+          <select className={`${inputBase} w-64`} value={s.briefHour} onChange={(e) => update.run({ briefHour: Number(e.target.value) })}>
+            <option value={-1}>Nunca (solo cuando yo lo pida)</option>
             {Array.from({ length: 13 }, (_, i) => i + 6).map((h) => (
               <option key={h} value={h}>
                 {String(h).padStart(2, '0')}:00
@@ -123,6 +126,16 @@ export function Settings({ ai, onAi }: { ai: AiStatus | null; onAi: (s: AiStatus
             ))}
           </select>
         </Field>
+        <label className="flex items-start gap-2.5 border-t border-line pt-3">
+          <input type="checkbox" className="mt-1" checked={s.dayUpdates} onChange={(e) => update.run({ dayUpdates: e.target.checked })} />
+          <span>
+            <span className="font-medium">Actualizar también durante el día</span>
+            <span className="block text-[12.5px] text-muted">
+              Apagado, la app no hace nada sola a mitad del día y consume mucho menos. Encendido, vuelve a mirar calendarios cada 30 minutos, novedades cada 2 horas y
+              Jira cada 3.
+            </span>
+          </span>
+        </label>
       </Card>
 
       <SectionLabel>Actualizaciones</SectionLabel>
