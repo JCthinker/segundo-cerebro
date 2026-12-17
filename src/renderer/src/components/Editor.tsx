@@ -8,6 +8,9 @@ import TaskItem from '@tiptap/extension-task-item'
 import Placeholder from '@tiptap/extension-placeholder'
 import Image from '@tiptap/extension-image'
 import { Table, TableRow, TableHeader, TableCell } from '@tiptap/extension-table'
+import { TextStyle, Color } from '@tiptap/extension-text-style'
+import Highlight from '@tiptap/extension-highlight'
+import { FormatBar } from './FormatBar'
 import { parseCsv, shouldPasteAsImage } from '@shared/paste'
 import { isTableCommand, NEW_TABLE } from '@shared/note-commands'
 import { mentionOptions } from '@shared/mentions'
@@ -52,6 +55,9 @@ export function NoteEditor({
         TableRow,
         TableHeader,
         TableCell,
+        TextStyle,
+        Color,
+        Highlight.configure({ multicolor: true }),
         Mention.configure({
           suggestion: {
             items: ({ query }) => mentionOptions(query, notesRef.current, noteId, toDay(new Date())),
@@ -127,6 +133,7 @@ export function NoteEditor({
   useEffect(() => () => editor?.destroy(), [editor])
   return (
     <div className="note-editor">
+      {editor && <FormatBar editor={editor} />}
       <MentionNotes.Provider value={notes}>
         <EditorContent editor={editor} />
       </MentionNotes.Provider>
