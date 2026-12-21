@@ -12,6 +12,8 @@ import { askAntigravity } from './antigravity'
 import { connectorToolAllowed, enabledConnectorNames, isConnectorTool, knownConnectorNames } from './connectors'
 import { accountDir, claudeBinary, currentAccount, markExhausted } from '../accounts'
 import { isLimitError } from '@shared/accounts'
+import { amountsFromResult, totalTokens, type UsageAmounts } from '@shared/usage-log'
+import { addUsage } from '../db'
 
 export interface AgentEvent {
   type: 'text' | 'tool'
@@ -21,6 +23,8 @@ export interface AgentEvent {
 }
 
 export interface RunAgentOptions {
+  /** Para qué es (sale en el registro de consumo): «Jira», «Resumen del día»… */
+  task?: string
   prompt: string
   system: string
   mcpServers?: Record<string, McpServerConfig>
@@ -335,6 +339,7 @@ async function consume(q: Query, o: RunAgentOptions): Promise<RunAgentResult> {
         }
       }
     } else if (msg.type === 'result') {
+      recordUsage(o.task ?? 'Otros', msg)
       if (msg.subtype === 'success') {
         // Sin sesión o con error de API, el SDK devuelve "success" con is_error y el aviso como texto.
         if (msg.is_error || /not logged in|please run \/login/i.test(msg.result ?? '')) {
@@ -348,6 +353,18 @@ async function consume(q: Query, o: RunAgentOptions): Promise<RunAgentResult> {
     }
   }
   throw new Error('El agente terminó sin dar resultado.')
+}
+
+/** Apunta lo que ha gastado esta vez (si falla al apuntar, no pasa nada). */
+export function recordUsage(task: string, msg: Parameters<typeof amountsFromResult>[0], amounts?: UsageAmounts): void {
+  try {
+    const all = amountsFromResult(msg)
+    const u = amounts ?? all
+    if (!totalTokens(u) && !u.cost) return
+    addUsage({ at: new Date().toISOString(), task, model: all.model, input: u.input, output: u.output, cacheRead: u.cacheRead, cacheWrite: u.cacheWrite, cost: u.cost })
+  } catch {
+    // El registro es solo informativo.
+  }
 }
 
 function explain(subtype: string, detail: string): string {
@@ -379,6 +396,7 @@ export function cachedAiStatus(): AiStatus | null {
 export async function testAi(): Promise<AiStatus> {
   try {
     const r = await runClaude({
+      task: 'Probar conexión',
       prompt: 'Responde solo con la palabra: listo',
       system: 'Eres una comprobación de conexión. Responde con una sola palabra.',
       tier: 'quick',

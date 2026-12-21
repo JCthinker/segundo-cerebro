@@ -18,6 +18,7 @@ import { textForAi } from '@shared/mentions'
 import { toolFromRef } from '@shared/dedupe'
 import { cleanNoteText, type ItemNote } from '@shared/item-notes'
 import { decrypt, encrypt } from './secrets'
+import type { UsageEntry } from '@shared/usage-log'
 
 let db: Database.Database
 
@@ -53,6 +54,12 @@ CREATE TABLE IF NOT EXISTS action_runs (
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS item_notes (id TEXT PRIMARY KEY, item_id TEXT NOT NULL, text TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS item_notes_item ON item_notes(item_id, created_at);
+CREATE TABLE IF NOT EXISTS ai_usage (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, task TEXT NOT NULL, model TEXT NOT NULL DEFAULT '',
+  input INTEGER NOT NULL DEFAULT 0, output INTEGER NOT NULL DEFAULT 0, cache_read INTEGER NOT NULL DEFAULT 0,
+  cache_write INTEGER NOT NULL DEFAULT 0, cost REAL NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ai_usage_at ON ai_usage(at);
 `
 
 export function openDb(file: string): void {
@@ -97,6 +104,21 @@ export function openDb(file: string): void {
 }
 
 const now = () => new Date().toISOString()
+
+// ---------- consumo de Claude ----------
+export function addUsage(e: UsageEntry): void {
+  db.prepare('INSERT INTO ai_usage(at, task, model, input, output, cache_read, cache_write, cost) VALUES(?, ?, ?, ?, ?, ?, ?, ?)').run(
+    e.at, e.task, e.model, e.input, e.output, e.cacheRead, e.cacheWrite, e.cost
+  )
+  // Se guardan los últimos 90 días.
+  db.prepare('DELETE FROM ai_usage WHERE at < ?').run(new Date(Date.now() - 90 * 24 * 60 * 60_000).toISOString())
+}
+export function listUsage(sinceIso: string): UsageEntry[] {
+  type Row = { at: string; task: string; model: string; input: number; output: number; cache_read: number; cache_write: number; cost: number }
+  return (db.prepare('SELECT * FROM ai_usage WHERE at >= ? ORDER BY at').all(sinceIso) as Row[]).map((r) => ({
+    at: r.at, task: r.task, model: r.model, input: r.input, output: r.output, cacheRead: r.cache_read, cacheWrite: r.cache_write, cost: r.cost
+  }))
+}
 
 // ---------- settings ----------
 export function getSetting(key: string): string | null {

@@ -103,6 +103,7 @@ export async function syncConnectorCalendars(force = false): Promise<number> {
     to.setDate(to.getDate() + 15)
     try {
       const r = await runAgent({
+        task: 'Calendario',
         system: baseSystem(CAL_ROLE),
         prompt: `Lista mis eventos desde ${from.toISOString()} hasta ${to.toISOString()} (zona horaria del usuario: ${Intl.DateTimeFormat().resolvedOptions().timeZone}).`,
         connectors: [name],
@@ -153,6 +154,7 @@ export async function syncMcpSource(source: Source): Promise<number> {
   const known = knownForPrompt()
   try {
     const r = await runAgent({
+      task: 'Leer tus herramientas',
       system: baseSystem(MCP_PULL_ROLE),
       prompt: `Herramienta: ${isConnectorName(server) ? connectorLabel(server) : server}\nQué buscar: ${instructions}\n\n${known}`,
       ...(isConnectorName(server) ? { connectors: [server] } : { mcpServers: userMcpServers([server]) }),
@@ -214,6 +216,7 @@ export async function importFile(path: string): Promise<number> {
   if (ext === '.pdf') {
     // El PDF lo lee Claude con su herramienta Read, limitada a ese archivo.
     const r = await runAgent({
+      task: 'Importar archivo',
       system: baseSystem(
         'Eres el extractor del «segundo cerebro». Lee el documento indicado con la herramienta Read y detecta promesas, entregas, tareas y decisiones que afecten al usuario. Indica la página en el fragmento («pág. N: …»).'
       ),
@@ -267,6 +270,7 @@ export async function sweepConnectors(): Promise<number> {
   if (!names.length) return 0
   const known = knownForPrompt()
   const r = await runAgent({
+    task: 'Leer tus herramientas',
     system: baseSystem(SWEEP_ROLE),
     prompt: `Herramientas: ${names.map(connectorLabel).join(', ')}\n\n${known}`,
     connectors: names,

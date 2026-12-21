@@ -216,6 +216,7 @@ async function doSync(): Promise<JiraSnapshot> {
   const prefs = jiraPrefs()
   try {
     const r = await runAgent({
+      task: 'Jira',
       system: baseSystem(role(road, fp, prefs.filter, prefs.sortField, prefs.sortDesc, groupFieldOf(prefs))),
       prompt: `Lee ${road} y ${fp} y devuelve la copia.`,
       connectors: [connector],
@@ -289,6 +290,7 @@ export async function guessJira(): Promise<JiraGuess> {
   if (!connector) throw setupError('Tu cuenta de Claude no tiene Jira conectado. Conéctalo en claude.ai → Ajustes → Conectores → Atlassian (Jira) y vuelve a intentarlo.')
   const p = jiraPrefs()
   const r = await runAgent({
+    task: 'Jira (configurar)',
     system: baseSystem(`Miras el Jira del usuario, un product manager, usando SOLO herramientas de lectura. Sus pasos de producto son: Backlog 3, Backlog 2, Backlog, Discovery, Ready to refine, Ready to dev, WIP, Done. Encuentra su proyecto de iniciativas (ahora cree que es ${p.road}) y el de tareas técnicas y épicas (ahora ${p.fp}), y lista los estados (Status) que usan las iniciativas con el paso al que corresponde cada uno.`),
     prompt: 'Deduce la configuración.',
     connectors: [connector],

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { UsageRow, UsageSummary } from '@shared/usage-log'
 import type { AiStatus, Settings as S } from '@shared/types'
 import { antigravityModel, type AntigravityStatus } from '@shared/antigravity'
 import { MODEL_OPTIONS } from '@shared/models'
@@ -128,17 +129,10 @@ export function Settings({ ai, onAi }: { ai: AiStatus | null; onAi: (s: AiStatus
             ))}
           </select>
         </Field>
-        <label className="flex items-start gap-2.5 border-t border-line pt-3">
-          <input type="checkbox" className="mt-1" checked={s.dayUpdates} onChange={(e) => update.run({ dayUpdates: e.target.checked })} />
-          <span>
-            <span className="font-medium">Actualizar también durante el día</span>
-            <span className="block text-[12.5px] text-muted">
-              Apagado, la app no hace nada sola a mitad del día y consume mucho menos. Encendido, vuelve a mirar calendarios cada 30 minutos, novedades cada 2 horas y
-              Jira cada 3.
-            </span>
-          </span>
-        </label>
       </Card>
+
+      <SectionLabel>Consumo de Claude</SectionLabel>
+      <UsageLog />
 
       <SectionLabel>Actualizaciones</SectionLabel>
       <Card className="space-y-3 p-4 text-[13px]">
@@ -251,5 +245,61 @@ function Accounts() {
       </div>
       <ErrorNote>{add.error ?? remove.error}</ErrorNote>
     </div>
+  )
+}
+
+const fmtTokens = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)} M` : n >= 1000 ? `${Math.round(n / 1000)} mil` : String(n))
+const fmtCost = (n: number) => `${n.toFixed(2)} $`
+
+function UsageTable({ title, rows, total }: { title: string; rows: UsageRow[]; total: UsageRow }) {
+  return (
+    <div>
+      <div className="mb-1 font-medium">{title}</div>
+      {rows.length ? (
+        <table className="w-full text-[12.5px]">
+          <thead className="text-faint">
+            <tr>
+              <th className="py-1 text-left font-normal">Para qué</th>
+              <th className="py-1 text-right font-normal">Veces</th>
+              <th className="py-1 text-right font-normal">Tokens</th>
+              <th className="py-1 text-right font-normal">Coste aprox.</th>
+            </tr>
+          </thead>
+          <tbody className="tabular-nums">
+            {[...rows, total].map((r) => (
+              <tr key={r.task} className={r === total ? 'border-t border-line font-medium' : ''}>
+                <td className="py-1">{r.task}</td>
+                <td className="py-1 text-right">{r.times}</td>
+                <td className="py-1 text-right">{fmtTokens(r.tokens)}</td>
+                <td className="py-1 text-right">{fmtCost(r.cost)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="text-[12.5px] text-faint">Todavía nada.</p>
+      )}
+    </div>
+  )
+}
+
+/** Qué ha gastado Claude, por tarea: hoy y los últimos 7 días. */
+function UsageLog() {
+  const { data: u, reload } = useData<UsageSummary>('ai.usageLog', [], ['brief', 'runs', 'items', 'jira'])
+  return (
+    <Card className="space-y-4 p-4 text-[13px]">
+      <p className="text-[12.5px] text-muted">
+        Cada vez que la app usa Claude se apunta aquí. El coste es lo que costaría con API key: con tu cuenta de Claude no pagas eso, pero sirve para comparar qué gasta más.
+      </p>
+      {u ? (
+        <>
+          <UsageTable title="Hoy" rows={u.today} total={u.todayTotal} />
+          <UsageTable title="Últimos 7 días" rows={u.week} total={u.weekTotal} />
+        </>
+      ) : null}
+      <Button variant="ghost" onClick={() => reload()}>
+        Actualizar
+      </Button>
+    </Card>
   )
 }

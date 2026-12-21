@@ -94,6 +94,7 @@ export async function reviewNote(noteId: string): Promise<ReviewEntry[]> {
   const snap = getSnapshot()
   const iniciativas = snap?.initiatives.map((i) => `${i.key} ${i.title} (${i.status})`) ?? []
   const r = await runAgent({
+    task: 'Notas de reunión',
     system: baseSystem(REVIEW_ROLE),
     prompt: `iniciativas:\n${iniciativas.join('\n') || '(Jira sin leer)'}\n\nNota «${note.title}»:\n${textForAi(note, db.getNote).slice(0, 20000)}`,
     outputSchema: REVIEW_SCHEMA as unknown as Record<string, unknown>,

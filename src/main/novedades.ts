@@ -104,6 +104,7 @@ async function doReview(): Promise<number> {
   }
   const startedAt = new Date().toISOString()
   const r = await runAgent({
+    task: 'Novedades',
     system: baseSystem(ROLE),
     prompt: JSON.stringify(data, null, 2),
     connectors: names,

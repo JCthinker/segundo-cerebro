@@ -21,6 +21,7 @@ import { extractNote, noteClosed, noteEdited } from './note-extract'
 import { chatClose, chatSend, chatStart, chatStop } from './agent/chat'
 import { pastChats } from '../shared/chats'
 import { claudeUsage } from './agent/usage'
+import { summarizeUsage } from '@shared/usage-log'
 import { accountsView, addAccount, refreshMainEmail, removeAccount } from './accounts'
 import { answerApproval, pendingForRun } from './agent/permissions-gate'
 import { appendToSection, suggestRules } from './agent/suggest-rules'
@@ -103,6 +104,7 @@ const api: Record<string, (...args: any[]) => unknown> = {
   'ai.test': () => testAi(),
   'antigravity.status': () => antigravityStatus(),
   'ai.usage': (refresh?: boolean) => claudeUsage(!!refresh),
+  'ai.usageLog': () => summarizeUsage(db.listUsage(new Date(Date.now() - 8 * 24 * 60 * 60_000).toISOString()), new Date()),
   'accounts.list': async () => {
     await refreshMainEmail().catch(() => undefined)
     return accountsView()

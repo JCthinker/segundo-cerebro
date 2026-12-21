@@ -151,6 +151,7 @@ export async function generateBrief(useAI: boolean): Promise<Brief> {
   }
 
   const r = await runAgent({
+    task: 'Plan del día',
     system: baseSystem(BRIEF_ROLE),
     prompt: `Datos de hoy:\n${JSON.stringify(data, null, 2)}`,
     mcpServers: { cerebro: cerebroServer({ allowWrites: false }) },

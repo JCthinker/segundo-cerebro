@@ -51,6 +51,7 @@ export async function suggestRules(): Promise<RuleSuggestion[]> {
     .join('\n')
 
   const r = await runAgent({
+    task: 'Sugerir reglas',
     system: baseSystem(
       `Ayudas al usuario a mantener su página «Mi flujo». Busca patrones REPETIDOS (al menos dos veces) en sus notas y compromisos que todavía no estén escritos en Mi flujo: plazos habituales de ciertas personas, tipos de tareas que siempre se retrasan, rituales implícitos, prioridades que se ven en la práctica. Lo más importante son sus correcciones (en «Lo que ha corregido»): cuando dice «No lo veo así», «No hace falta», lleva una novedad a otro sitio o descarta algo, está enseñando cómo trabaja. Si una corrección se repite o es clara, conviértela en regla. Fíjate también en los motivos por los que descarta propuestas: si se repiten, conviértelos en una regla de qué NO apuntarle (sección «Reglas»). No propongas nada que ya esté. Si no hay patrones claros, devuelve una lista vacía.`
     ),

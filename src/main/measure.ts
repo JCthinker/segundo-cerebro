@@ -70,6 +70,7 @@ async function doPlan(): Promise<number> {
   const connector = await jiraConnector()
   if (!connector) throw setupError('Tu cuenta de Claude no tiene Jira conectado. Conéctalo en claude.ai → Ajustes → Conectores → Atlassian (Jira) y vuelve a intentarlo.')
   const r = await runAgent({
+    task: 'Mediciones',
     system: baseSystem(`Para cada iniciativa terminada de Jira ROAD, lee su descripción y busca el KPI que se quería mover. Decide cuándo medir: lo que se ve en días (uso, clics, errores) a 1-2 semanas; conversión o ventas, a 3-4 semanas; retención o recurrencia, a 6-12 semanas. Cuenta desde que terminó. Usa solo herramientas de lectura.`),
     prompt: JSON.stringify(todo.map((t) => ({ clave: t.key, titulo: t.title, terminada: t.doneOn })), null, 2),
     connectors: [connector],

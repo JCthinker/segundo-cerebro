@@ -85,6 +85,7 @@ export async function extractToInbox(p: {
   const known = knownForPrompt()
 
   const r = await runAgent({
+    task: 'Sacar tareas de textos',
     system: baseSystem(EXTRACT_ROLE),
     prompt: `${known}\n\nTexto a analizar (${p.label}):\n<texto>\n${p.text.slice(0, 60_000)}\n</texto>`,
     outputSchema: ITEMS_SCHEMA,
@@ -143,6 +144,7 @@ async function dropRewordings<T extends { title: string }>(candidates: T[], exis
   const next = candidates.map((c, n) => `${n + 1}. ${c.title}`).join('\n')
   try {
     const r = await runAgent({
+      task: 'Sacar tareas de textos',
       system:
         'Comparas listas de tareas. Una propuesta es repetida solo si pide hacer LO MISMO que otra tarea, aunque esté dicha con otras palabras. Dos tareas distintas sobre el mismo asunto o el mismo ticket NO son repetidas (por ejemplo, «Estimar FP-12» y «Describir FP-12»). Dentro de las propuestas nuevas, si dos son la misma, marca solo la segunda.',
       prompt: `Tareas ya apuntadas o descartadas:\n${prev || '(ninguna)'}\n\nPropuestas nuevas:\n${next}`,

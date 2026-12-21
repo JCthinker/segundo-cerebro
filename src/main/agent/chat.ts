@@ -8,7 +8,8 @@ import * as db from '../db'
 import { dataChanged, emit } from '../events'
 import { cerebroServer, connectedToolsSummary, userMcpServers } from './app-mcp'
 import { baseSystem } from './context'
-import { friendlyError, markAiFailure, markAiOk, openSession, type AgentSession } from './client'
+import { friendlyError, markAiFailure, markAiOk, openSession, recordUsage, type AgentSession } from './client'
+import { amountsFromResult, usageSince, type UsageAmounts } from '@shared/usage-log'
 import { markExhausted } from '../accounts'
 import { isLimitError } from '@shared/accounts'
 import { makeGate } from './permissions-gate'
@@ -45,6 +46,8 @@ interface Session {
   drafts: boolean
   /** Mensajes que Claude todavía no ha terminado de contestar. */
   outstanding: number
+  /** Lo gastado hasta ahora en esta conversación (Claude da el total acumulado). */
+  spent?: UsageAmounts
   stopping: boolean
   /** Modelo con el que habla ahora (se puede cambiar a mitad de conversación). */
   model: string
@@ -185,6 +188,9 @@ function handle(runId: string, s: Session, msg: SDKMessage): void {
     return
   }
   if (msg.type !== 'result') return
+  const spent = amountsFromResult(msg)
+  recordUsage('Chat', msg, usageSince(s.spent ?? null, spent))
+  s.spent = spent
   s.outstanding = Math.max(0, s.outstanding - 1)
   if (s.stopping) {
     s.stopping = false

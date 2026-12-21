@@ -12,7 +12,6 @@ export function getSettings(): Settings {
     model: db.getSetting('model') ?? DEFAULT_STRONG_MODEL,
     quickModel: db.getSetting('quickModel') ?? DEFAULT_QUICK_MODEL,
     briefHour: Number(db.getSetting('briefHour') ?? DEFAULT_MORNING_HOUR),
-    dayUpdates: db.getSetting('dayUpdates') === '1',
     useClaudeCodeConnections: db.getSetting('useClaudeCodeConnections') === '1',
     claudeConnectorsOff: parseList(db.getSetting('claudeConnectorsOff')),
     onboarded: db.getSetting('onboarded') === '1'
@@ -24,7 +23,6 @@ export function updateSettings(patch: Partial<Settings> & { apiKey?: string | nu
   if (patch.model !== undefined) db.setSetting('model', patch.model.trim() || DEFAULT_STRONG_MODEL)
   if (patch.quickModel !== undefined) db.setSetting('quickModel', patch.quickModel.trim() || DEFAULT_QUICK_MODEL)
   if (patch.briefHour !== undefined) db.setSetting('briefHour', String(patch.briefHour))
-  if (patch.dayUpdates !== undefined) db.setSetting('dayUpdates', patch.dayUpdates ? '1' : '0')
   if (patch.useClaudeCodeConnections !== undefined) db.setSetting('useClaudeCodeConnections', patch.useClaudeCodeConnections ? '1' : '0')
   if (patch.claudeConnectorsOff !== undefined) db.setSetting('claudeConnectorsOff', JSON.stringify([...new Set(patch.claudeConnectorsOff)]))
   if (patch.onboarded !== undefined) db.setSetting('onboarded', patch.onboarded ? '1' : '0')
