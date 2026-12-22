@@ -37,6 +37,7 @@ import { currentMeasures, planMeasurements, recordMeasure, setMeasureDate } from
 import { addRoadNotes, listRoadNotes, markRoadNote } from './roadlog'
 import { nextStepFor, stagePath } from '@shared/initiative'
 import { sprintRowFor } from '@shared/sprint'
+import { buildBacklog } from '@shared/backlog'
 import { meetingNoteIds, noteForMeeting, reviewNote, type ReviewEntry } from './meetings'
 import { forgetLesson, hideFlow, learn, lessonsSinceSuggest, listLessons, markSuggested } from './learning'
 import { getSnapshot, guessJira, jiraConnector, jiraPrefs, jiraProjects, jiraSyncing, lastJiraError, saveJiraPrefs, syncJira } from './jira'
@@ -142,6 +143,7 @@ const api: Record<string, (...args: any[]) => unknown> = {
   'jira.guess': () => withAi(() => guessJira()),
   'jira.sync': () => syncJira().then(() => true),
   'measure.list': () => currentMeasures(),
+  'backlog.get': () => buildBacklog(db.listItems({ status: ['active'] }), currentFlow(), getSnapshot(), new Date()),
   'initiative.get': (key: string) => {
     const snap = getSnapshot()
     const i = snap?.initiatives.find((x) => x.key.toUpperCase() === key.toUpperCase())

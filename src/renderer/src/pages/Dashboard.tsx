@@ -351,7 +351,7 @@ function Meeting({ e, checklist, info, tasks }: { e: CalendarEvent; checklist?: 
  * Algo que hay que mover en Jira para que el flujo de producto siga. Se ve y se usa igual que
  * una tarea; la diferencia es que la calcula la app mirando Jira y desaparece sola cuando Jira está al día.
  */
-function FlowRow({ f }: { f: FlowItem }) {
+export function FlowRow({ f }: { f: FlowItem }) {
   const { talk, openInitiative } = useNav()
   const hide = (how: 'later' | 'notNeeded' | 'done') => call('flow.hide', f.key, how, f.title)
   return (

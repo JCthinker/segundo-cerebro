@@ -11,7 +11,7 @@ import { Onboarding } from './Onboarding'
 import { Dashboard } from './pages/Dashboard'
 import { Notes } from './pages/Notes'
 import { History } from './pages/History'
-import { Jira } from './pages/Jira'
+import { Backlog } from './pages/Backlog'
 import { WORKFLOW_NOTE_ID } from './pages/Workflow'
 import { UsageMeter } from './components/UsageMeter'
 import { Sources } from './pages/Sources'
@@ -22,7 +22,7 @@ import { setBrowserOpener } from './browser-open'
 
 const SCREEN_LABEL: Record<string, string> = {
   today: 'Dashboard (Hoy)',
-  jira: 'Jira',
+  backlog: 'Backlog',
   notes: 'Notas',
   history: 'Historial',
   browser: 'Navegador',
@@ -33,7 +33,7 @@ import { Settings } from './pages/Settings'
 
 const NAV: { page: Page; label: string; icon: Parameters<typeof Icon>[0]['name'] }[] = [
   { page: 'today', label: 'Dashboard', icon: 'sun' },
-  { page: 'jira', label: 'Jira', icon: 'route' },
+  { page: 'backlog', label: 'Backlog', icon: 'route' },
   { page: 'notes', label: 'Notas', icon: 'notes' },
   { page: 'history', label: 'Historial', icon: 'history' },
   { page: 'browser', label: 'Navegador', icon: 'search' }
@@ -265,7 +265,7 @@ export function App() {
               className={
                 page === 'notes'
                   ? 'h-full px-8 py-6'
-                  : page === 'jira'
+                  : page === 'backlog'
                     ? 'px-8 pt-6 pb-6'
                     : page === 'today'
                       ? 'mx-auto max-w-5xl px-8 pt-6 pb-6 xl:max-w-7xl 2xl:max-w-[1600px]'
@@ -286,7 +286,7 @@ export function App() {
                 </div>
               ) : null}
               {page === 'today' && <Dashboard ai={ai} />}
-              {page === 'jira' && <Jira />}
+              {page === 'backlog' && <Backlog />}
               {page === 'notes' && <Notes ai={ai} />}
               {page === 'history' && <History />}
               {page === 'sources' && <Sources ai={ai} />}
