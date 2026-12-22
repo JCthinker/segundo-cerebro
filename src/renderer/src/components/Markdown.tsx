@@ -3,7 +3,6 @@ import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markd
 import remarkGfm from 'remark-gfm'
 import { fileName, isImagePath, localPath } from '@shared/files'
 import { call } from '../api'
-import { openInBrowser } from '../browser-open'
 import { Icon } from './ui'
 
 /**
@@ -48,8 +47,7 @@ const COMPONENTS: Components = {
         title={href}
         onClick={(e) => {
           e.preventDefault()
-          // Las webs se abren en el navegador de la app; si aquí no lo hay, en el de siempre.
-          if (href && !openInBrowser(href)) void call('shell.open', href)
+          if (href) void call('shell.open', href)
         }}
       >
         {children}
