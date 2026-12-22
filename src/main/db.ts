@@ -72,6 +72,9 @@ export function openDb(file: string): void {
   if (!noteCols.some((c) => c.name === 'parent_id')) db.exec('ALTER TABLE notes ADD COLUMN parent_id TEXT')
   // Notas que la IA no puede leer; las de antes siguen siendo legibles.
   if (!noteCols.some((c) => c.name === 'ai_readable')) db.exec('ALTER TABLE notes ADD COLUMN ai_readable INTEGER NOT NULL DEFAULT 1')
+  // Notas fijadas arriba y orden puesto a mano al arrastrar.
+  if (!noteCols.some((c) => c.name === 'pinned')) db.exec('ALTER TABLE notes ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0')
+  if (!noteCols.some((c) => c.name === 'position')) db.exec('ALTER TABLE notes ADD COLUMN position REAL')
   // Nombre de la herramienta de donde sale una tarea (Slack, Gmail…): añadido después.
   const itemCols = db.prepare('PRAGMA table_info(items)').all() as { name: string }[]
   if (!itemCols.some((c) => c.name === 'source_tool')) db.exec('ALTER TABLE items ADD COLUMN source_tool TEXT')
@@ -131,10 +134,12 @@ export function setSetting(key: string, value: string | null): void {
 }
 
 // ---------- notes ----------
-type NoteRow = { id: string; parent_id: string | null; title: string; content_json: string; plain: string; created_at: string; updated_at: string; ai_readable: number }
+type NoteRow = { id: string; parent_id: string | null; title: string; content_json: string; plain: string; created_at: string; updated_at: string; ai_readable: number; pinned?: number; position?: number | null }
 const toNote = (r: NoteRow): Note => ({
   parentId: r.parent_id ?? null,
   aiReadable: !!r.ai_readable,
+  pinned: !!r.pinned,
+  position: r.position ?? null,
   id: r.id, title: r.title, contentJson: r.content_json, plain: r.plain, createdAt: r.created_at, updatedAt: r.updated_at
 })
 
@@ -185,6 +190,18 @@ export function moveNote(id: string, parentId: string | null): boolean {
   if (parentId === id) return false
   if (parentId && (!getNote(parentId) || noteDescendants(id).includes(parentId))) return false
   db.prepare('UPDATE notes SET parent_id = ? WHERE id = ?').run(parentId, id)
+  return true
+}
+/** Fija la nota arriba de la lista (o la suelta). No cuenta como editarla. */
+export function setNotePinned(id: string, on: boolean): void {
+  db.prepare('UPDATE notes SET pinned = ? WHERE id = ?').run(on ? 1 : 0, id)
+}
+/** Guarda el orden a mano de un nivel: las notas quedan en ese orden, todas en la nota `parentId` (null = principal). */
+export function reorderNotes(ids: string[], parentId: string | null): boolean {
+  const moved = ids.filter((id) => getNote(id)?.parentId !== parentId)
+  for (const id of moved) if (!moveNote(id, parentId)) return false
+  const set = db.prepare('UPDATE notes SET position = ? WHERE id = ?')
+  db.transaction(() => ids.forEach((id, i) => set.run(i, id)))()
   return true
 }
 /** Deja o no que la IA lea la nota. No cuenta como editarla. */

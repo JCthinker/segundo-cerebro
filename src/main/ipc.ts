@@ -262,6 +262,16 @@ const api: Record<string, (...args: any[]) => unknown> = {
     dataChanged('notes')
     return ok
   },
+  'notes.setPinned': (id: string, on: boolean) => {
+    db.setNotePinned(id, on)
+    dataChanged('notes')
+    return true
+  },
+  'notes.reorder': (ids: string[], parentId: string | null) => {
+    const ok = db.reorderNotes(ids, parentId)
+    dataChanged('notes')
+    return ok
+  },
   'notes.setAiReadable': (id: string, on: boolean) => {
     db.setNoteAiReadable(id, on)
     dataChanged('notes')

@@ -37,6 +37,10 @@ export interface Note {
   title: string
   /** false = nota privada: la IA no la lee, ni la busca, ni sabe su título. */
   aiReadable: boolean
+  /** Fijada: va siempre arriba en la lista de notas. */
+  pinned: boolean
+  /** Lugar en la lista al ordenarla a mano (null = aún no colocada). */
+  position: number | null
   contentJson: string
   plain: string
   createdAt: string

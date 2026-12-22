@@ -53,3 +53,46 @@ export function addPendingNote(pending: string[], id: string): string[] {
 export function settlePendingNote(pending: string[], id: string, readVersion: string, currentVersion: string | null): string[] {
   return currentVersion !== null && currentVersion !== readVersion ? pending : pending.filter((p) => p !== id)
 }
+
+/** Cómo se ordena la lista de notas. «manual» es el orden en que las dejas al arrastrarlas. */
+export type NoteSort = 'manual' | 'newest' | 'oldest' | 'alpha'
+
+export const NOTE_SORT_LABEL: Record<NoteSort, string> = {
+  manual: 'A mi gusto',
+  newest: 'Más nuevas primero',
+  oldest: 'Más antiguas primero',
+  alpha: 'Por nombre (A–Z)'
+}
+
+type Sortable = { id: string; title: string; pinned: boolean; position: number | null; createdAt: string; updatedAt: string }
+
+/**
+ * Ordena las notas de un mismo nivel. Las fijadas van siempre arriba, y dentro de cada grupo se aplica el orden elegido.
+ * En «a mi gusto», las que aún no se han colocado a mano van detrás, como antes: las principales por última edición
+ * y las de dentro de otra por orden de creación.
+ */
+export function sortNotes<T extends Sortable>(list: T[], sort: NoteSort, nested = false): T[] {
+  const byTitle = (a: T, b: T): number =>
+    (a.title.trim() || 'Sin título').localeCompare(b.title.trim() || 'Sin título', 'es', { sensitivity: 'base', numeric: true })
+  const fallback = (a: T, b: T): number => (nested ? a.createdAt.localeCompare(b.createdAt) : b.updatedAt.localeCompare(a.updatedAt))
+  const cmp = (a: T, b: T): number => {
+    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1
+    if (sort === 'newest') return b.createdAt.localeCompare(a.createdAt)
+    if (sort === 'oldest') return a.createdAt.localeCompare(b.createdAt)
+    if (sort === 'alpha') return byTitle(a, b)
+    if (a.position !== null && b.position !== null) return a.position - b.position
+    if (a.position !== null) return -1
+    if (b.position !== null) return 1
+    return fallback(a, b)
+  }
+  return [...list].sort(cmp)
+}
+
+/** Nuevo orden de un nivel al soltar `dragId` justo antes o después de `targetId`. */
+export function reorderIds(ids: string[], dragId: string, targetId: string, place: 'before' | 'after'): string[] {
+  const rest = ids.filter((i) => i !== dragId)
+  const at = rest.indexOf(targetId)
+  if (at < 0) return [...rest, dragId]
+  rest.splice(place === 'before' ? at : at + 1, 0, dragId)
+  return rest
+}

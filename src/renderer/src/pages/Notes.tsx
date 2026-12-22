@@ -3,7 +3,15 @@ import { ReviewNote } from "../components/ReviewNote";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AiStatus, Item, Note } from "@shared/types";
 import { KIND_LABEL } from "@shared/types";
-import { decidedLabel, deleteNoteQuestion, splitDetected } from "@shared/notes";
+import {
+  decidedLabel,
+  deleteNoteQuestion,
+  NOTE_SORT_LABEL,
+  reorderIds,
+  sortNotes,
+  splitDetected,
+  type NoteSort,
+} from "@shared/notes";
 import { call, useAction, useData } from "../api";
 import { NoteEditor } from "../components/Editor";
 import { DuePill } from "../components/ItemRow";
@@ -20,7 +28,10 @@ import { useNav } from "../nav";
 import { Workflow, WORKFLOW_NOTE_ID } from "./Workflow";
 
 /** Agrupa las notas por la nota en la que están metidas. Las de primer nivel van con la clave ''. */
-function childrenMap(notes: Note[]): Map<string, Note[]> {
+function childrenMap(
+  notes: Note[],
+  sort: NoteSort = "manual",
+): Map<string, Note[]> {
   const ids = new Set(notes.map((n) => n.id));
   const map = new Map<string, Note[]>();
   for (const n of notes) {
@@ -28,9 +39,8 @@ function childrenMap(notes: Note[]): Map<string, Note[]> {
     if (!map.has(key)) map.set(key, []);
     map.get(key)!.push(n);
   }
-  // Dentro de una nota, las subnotas van en el orden en que se crearon (como en Notion).
-  for (const [k, list] of map)
-    if (k) list.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  // Fijadas arriba; luego el orden elegido. Sin orden a mano, las subnotas van como se crearon (como en Notion).
+  for (const [k, list] of map) map.set(k, sortNotes(list, sort, !!k));
   return map;
 }
 
@@ -45,6 +55,14 @@ function ancestry(notes: Note[], id: string): Note[] {
   }
   return out;
 }
+
+const SORT_KEY = "notes.sort";
+function loadSort(): NoteSort {
+  const v = localStorage.getItem(SORT_KEY);
+  return v && v in NOTE_SORT_LABEL ? (v as NoteSort) : "manual";
+}
+
+type DropPlace = "before" | "after" | "inside";
 
 const OPEN_KEY = "notes.open";
 function loadOpen(): Set<string> {
@@ -66,7 +84,16 @@ export function Notes({ ai }: { ai: AiStatus | null }) {
   >("notes.search", [q], []);
   const selected =
     param ?? notes.find((n) => !n.parentId)?.id ?? notes[0]?.id ?? null;
-  const kids = useMemo(() => childrenMap(notes), [notes]);
+  const [sort, setSortState] = useState<NoteSort>(loadSort);
+  const setSort = (v: NoteSort) => {
+    setSortState(v);
+    try {
+      localStorage.setItem(SORT_KEY, v);
+    } catch {
+      /* sin almacenamiento: solo se pierde el orden elegido */
+    }
+  };
+  const kids = useMemo(() => childrenMap(notes, sort), [notes, sort]);
 
   const [open, setOpen] = useState<Set<string>>(loadOpen);
   const setOpenSaved = (next: Set<string>) => {
@@ -104,16 +131,33 @@ export function Notes({ ai }: { ai: AiStatus | null }) {
     go("notes", n.id);
   };
 
-  // Arrastrar una nota encima de otra la mete dentro.
+  // Arrastrar una nota: al borde de arriba o de abajo de otra la coloca ahí; en el centro la mete dentro.
   const [dragId, setDragId] = useState<string | null>(null);
-  const [dropOn, setDropOn] = useState<string | null>(null);
-  const drop = async (target: string | null) => {
+  const [dropOn, setDropOn] = useState<{ id: string; place: DropPlace } | null>(
+    null,
+  );
+  const drop = async (target: string | null, place: DropPlace = "inside") => {
     const id = dragId;
     setDragId(null);
     setDropOn(null);
     if (!id || id === target) return;
-    await call("notes.move", id, target);
-    if (target) expand([target]);
+    if (!target || place === "inside") {
+      await call("notes.move", id, target);
+      if (target) expand([target]);
+      return;
+    }
+    const t = notes.find((n) => n.id === target);
+    if (!t) return;
+    const parent = t.parentId && kids.has(t.parentId) ? t.parentId : null;
+    const level = (kids.get(parent ?? "") ?? []).map((n) => n.id);
+    await call("notes.reorder", reorderIds(level, id, target, place), parent);
+    // Colocar a mano pasa la lista a «A mi gusto», partiendo de como se veía.
+    if (sort !== "manual") setSort("manual");
+  };
+  const placeFor = (e: React.DragEvent<HTMLElement>): DropPlace => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const y = (e.clientY - r.top) / r.height;
+    return y < 0.3 ? "before" : y > 0.7 ? "after" : "inside";
   };
 
   const row = (n: Note, depth: number): React.ReactNode => {
@@ -134,22 +178,32 @@ export function Notes({ ai }: { ai: AiStatus | null }) {
           onDragOver={(e) => {
             if (!dragId || dragId === n.id) return;
             e.preventDefault();
-            setDropOn(n.id);
+            const place = placeFor(e);
+            setDropOn((d) =>
+              d?.id === n.id && d.place === place ? d : { id: n.id, place },
+            );
           }}
-          onDragLeave={() => setDropOn((d) => (d === n.id ? null : d))}
+          onDragLeave={() => setDropOn((d) => (d?.id === n.id ? null : d))}
           onDrop={(e) => {
             e.preventDefault();
-            void drop(n.id);
+            void drop(n.id, placeFor(e));
           }}
           style={{ paddingLeft: 4 + depth * 14 }}
-          className={`group mb-0.5 flex items-center gap-0.5 rounded-lg pr-1 ${
-            dropOn === n.id
+          className={`group relative mb-0.5 flex items-center gap-0.5 rounded-lg pr-1 ${
+            dropOn?.id === n.id && dropOn.place === "inside"
               ? "bg-selected ring-1 ring-clay"
               : n.id === selected
                 ? "bg-selected"
                 : "hover:bg-hover"
           } ${dragId === n.id ? "opacity-50" : ""}`}
         >
+          {dropOn?.id === n.id && dropOn.place !== "inside" ? (
+            <div
+              className={`pointer-events-none absolute right-1 left-1 h-0.5 rounded bg-clay ${
+                dropOn.place === "before" ? "-top-px" : "-bottom-px"
+              }`}
+            />
+          ) : null}
           <button
             onClick={() => toggle(n.id)}
             className={`grid h-5 w-5 shrink-0 place-items-center rounded text-faint hover:bg-hover hover:text-ink ${children.length ? "" : "invisible"}`}
@@ -167,6 +221,18 @@ export function Notes({ ai }: { ai: AiStatus | null }) {
             <div className="truncate text-[13px] font-medium">
               {n.title || "Sin título"}
             </div>
+          </button>
+          <button
+            onClick={() => void call("notes.setPinned", n.id, !n.pinned)}
+            className={`grid h-5 w-5 shrink-0 place-items-center rounded hover:bg-hover hover:text-ink ${
+              n.pinned
+                ? "text-clay"
+                : "text-faint opacity-0 group-hover:opacity-100"
+            }`}
+            title={n.pinned ? "Quitar de arriba" : "Fijar arriba"}
+            aria-label={n.pinned ? "Quitar de arriba" : "Fijar arriba"}
+          >
+            <Icon name="pin" className="h-3.5 w-3.5" />
           </button>
           <button
             onClick={() => void create(n.id)}
@@ -206,6 +272,23 @@ export function Notes({ ai }: { ai: AiStatus | null }) {
             <Icon name="plus" />
           </Button>
         </div>
+        {!q.trim() ? (
+          <label className="-mt-1 flex items-center gap-1 px-3 pb-2 text-[12px] text-faint">
+            Orden:
+            <select
+              className="min-w-0 flex-1 rounded-md bg-transparent px-1 py-0.5 text-[12px] text-muted outline-none hover:bg-hover"
+              value={sort}
+              onChange={(e) => setSort(e.target.value as NoteSort)}
+              aria-label="Cómo ordenar las notas"
+            >
+              {(Object.keys(NOTE_SORT_LABEL) as NoteSort[]).map((k) => (
+                <option key={k} value={k}>
+                  {NOTE_SORT_LABEL[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
           {q.trim() ? (
             <>
@@ -235,15 +318,17 @@ export function Notes({ ai }: { ai: AiStatus | null }) {
                 <div
                   onDragOver={(e) => {
                     e.preventDefault();
-                    setDropOn("");
+                    setDropOn({ id: "", place: "inside" });
                   }}
-                  onDragLeave={() => setDropOn((d) => (d === "" ? null : d))}
+                  onDragLeave={() =>
+                    setDropOn((d) => (d?.id === "" ? null : d))
+                  }
                   onDrop={(e) => {
                     e.preventDefault();
                     void drop(null);
                   }}
                   className={`mb-1 rounded-lg border border-dashed px-2.5 py-2 text-center text-[12px] ${
-                    dropOn === ""
+                    dropOn?.id === ""
                       ? "border-clay bg-selected text-ink"
                       : "border-line-strong text-faint"
                   }`}
@@ -269,7 +354,8 @@ export function Notes({ ai }: { ai: AiStatus | null }) {
               ) : null}
               {roots.length ? (
                 <p className="px-2 pt-3 text-[11.5px] leading-snug text-faint">
-                  Arrastra una nota encima de otra para meterla dentro.
+                  Arrastra una nota para cambiarla de sitio, o suéltala en el
+                  centro de otra para meterla dentro.
                 </p>
               ) : null}
             </>

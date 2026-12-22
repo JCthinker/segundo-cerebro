@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addPendingNote, decidedLabel, deleteNoteQuestion, detectedRef, REPLACED_BY_REVIEW, settlePendingNote, splitDetected } from '../src/shared/notes'
+import { addPendingNote, decidedLabel, deleteNoteQuestion, detectedRef, reorderIds, REPLACED_BY_REVIEW, settlePendingNote, sortNotes, splitDetected } from '../src/shared/notes'
 import type { Item } from '../src/shared/types'
 
 describe('deleteNoteQuestion', () => {
@@ -68,5 +68,40 @@ describe('tareas detectadas en una nota', () => {
     expect(detectedRef('note', 'n1', 'FP-12')).toBe('n1')
     expect(detectedRef('mcp', null, 'FP-12')).toBe('FP-12')
     expect(detectedRef('transcript', 'Acta', null)).toBe('Acta')
+  })
+})
+
+describe('orden de las notas', () => {
+  const n = (id: string, title: string, createdAt: string, extra: Partial<{ pinned: boolean; position: number | null; updatedAt: string }> = {}) => ({
+    id, title, createdAt, updatedAt: extra.updatedAt ?? createdAt, pinned: extra.pinned ?? false, position: extra.position ?? null
+  })
+  const a = n('a', 'Zapatos', '2026-01-01')
+  const b = n('b', 'árbol', '2026-03-01')
+  const c = n('c', 'Mesa', '2026-02-01')
+  const ids = (l: { id: string }[]) => l.map((x) => x.id)
+
+  it('de más nuevas a más antiguas y al revés', () => {
+    expect(ids(sortNotes([a, b, c], 'newest'))).toEqual(['b', 'c', 'a'])
+    expect(ids(sortNotes([a, b, c], 'oldest'))).toEqual(['a', 'c', 'b'])
+  })
+
+  it('por nombre, sin que importen tildes ni mayúsculas', () => {
+    expect(ids(sortNotes([a, b, c], 'alpha'))).toEqual(['b', 'c', 'a'])
+  })
+
+  it('las fijadas siempre arriba, sea cual sea el orden', () => {
+    const pa = { ...a, pinned: true }
+    for (const s of ['manual', 'newest', 'oldest', 'alpha'] as const) expect(sortNotes([b, c, pa], s)[0].id).toBe('a')
+  })
+
+  it('a mi gusto: primero las colocadas a mano, luego el resto por última edición', () => {
+    const list = [n('x', 'X', '2026-01-01', { updatedAt: '2026-05-01' }), n('y', 'Y', '2026-01-01', { position: 1 }), n('z', 'Z', '2026-01-01', { position: 0 })]
+    expect(ids(sortNotes(list, 'manual'))).toEqual(['z', 'y', 'x'])
+  })
+
+  it('reordenar al soltar antes o después de otra', () => {
+    expect(reorderIds(['a', 'b', 'c'], 'c', 'a', 'before')).toEqual(['c', 'a', 'b'])
+    expect(reorderIds(['a', 'b', 'c'], 'a', 'c', 'after')).toEqual(['b', 'c', 'a'])
+    expect(reorderIds(['a', 'b'], 'x', 'a', 'after')).toEqual(['a', 'x', 'b'])
   })
 })
