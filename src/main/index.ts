@@ -13,6 +13,7 @@ import { registerCaptureShortcut } from './shortcut'
 import { startUpdater } from './updater'
 import { startClaudeLink } from './claude-link'
 import { connectClaudeDesktop } from './claude-desktop'
+import { setUpBrowser } from './browser'
 
 const here = import.meta.dirname
 
@@ -35,6 +36,9 @@ const webPreferences = {
   nodeIntegration: false
 }
 
+// La ventana principal lleva el navegador de la app (pestañas con <webview>).
+const mainPreferences = { ...webPreferences, webviewTag: true }
+
 function createMain(): void {
   main = new BrowserWindow({
     width: 1280,
@@ -47,7 +51,7 @@ function createMain(): void {
     // Los botones de la ventana, centrados en la barra del menú de arriba.
     trafficLightPosition: { x: 16, y: 15 },
     backgroundColor: '#18181a',
-    webPreferences
+    webPreferences: mainPreferences
   })
   main.once('ready-to-show', () => main?.show())
   main.on('closed', () => {
@@ -108,6 +112,7 @@ app.whenReady().then(() => {
   moveOldNewsToList()
   moveToMorningOnly()
   registerIpc()
+  setUpBrowser(() => main)
   createMain()
   registerCaptureShortcut(toggleCapture)
   if (!demo) startScheduler()
