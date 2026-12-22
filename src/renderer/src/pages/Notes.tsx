@@ -131,6 +131,15 @@ export function Notes({ ai }: { ai: AiStatus | null }) {
     go("notes", n.id);
   };
 
+  // Borrar desde la lista. Si estabas viendo esa nota (o una de dentro), vuelves a la de arriba.
+  const remove = async (n: Note) => {
+    const inside = descendants(notes, n.id);
+    if (!window.confirm(deleteNoteQuestion(n.title, inside.length))) return;
+    await call("notes.delete", n.id);
+    if (selected === n.id || (selected && inside.includes(selected)))
+      go("notes", n.parentId ?? undefined);
+  };
+
   // Arrastrar una nota: al borde de arriba o de abajo de otra la coloca ahí; en el centro la mete dentro.
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropOn, setDropOn] = useState<{ id: string; place: DropPlace } | null>(
@@ -241,6 +250,14 @@ export function Notes({ ai }: { ai: AiStatus | null }) {
             aria-label="Nueva nota dentro de esta"
           >
             <Icon name="plus" className="h-3.5 w-3.5" />
+          </button>
+          <button
+            onClick={() => void remove(n)}
+            className="grid h-5 w-5 shrink-0 place-items-center rounded text-faint opacity-0 hover:bg-hover hover:text-danger group-hover:opacity-100"
+            title="Borrar nota"
+            aria-label="Borrar nota"
+          >
+            <Icon name="trash" className="h-3.5 w-3.5" />
           </button>
         </div>
         {isOpen ? children.map((c) => row(c, depth + 1)) : null}
@@ -488,7 +505,6 @@ function NoteView({
           </span>
         ) : null}
         <div className="ml-auto flex items-center gap-1">
-          <MoveTo notes={notes} id={id} />
           {aiReadable ? (
             <>
               <Button
@@ -779,45 +795,6 @@ function Breadcrumbs({
         {title || "Sin título"}
       </span>
     </div>
-  );
-}
-
-/** Desplegable para meter esta nota dentro de otra (o sacarla). */
-function MoveTo({ notes, id }: { notes: Note[]; id: string }) {
-  const note = notes.find((n) => n.id === id);
-  if (!note) return null;
-  const blocked = new Set([id, ...descendants(notes, id)]);
-  const kids = childrenMap(notes);
-  const options: { id: string; label: string }[] = [];
-  const walk = (key: string, depth: number) => {
-    for (const n of kids.get(key) ?? []) {
-      if (blocked.has(n.id)) continue;
-      options.push({
-        id: n.id,
-        label: `${"\u00a0\u00a0".repeat(depth)}${n.title || "Sin título"}`,
-      });
-      walk(n.id, depth + 1);
-    }
-  };
-  walk("", 0);
-  return (
-    <label className="flex items-center gap-1 text-[12px] text-faint">
-      Dentro de
-      <select
-        className="max-w-[11rem] rounded-md bg-transparent px-1.5 py-1 text-[12px] text-muted outline-none hover:bg-hover"
-        value={note.parentId ?? ""}
-        title="Meter esta nota dentro de otra"
-        aria-label="Meter esta nota dentro de otra"
-        onChange={(e) => void call("notes.move", id, e.target.value || null)}
-      >
-        <option value="">ninguna</option>
-        {options.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-    </label>
   );
 }
 
