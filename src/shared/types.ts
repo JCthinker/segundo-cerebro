@@ -141,6 +141,8 @@ export interface RunLogEntry {
   steps?: string[]
   /** En «user»: imágenes pegadas en el mensaje (data URL). */
   images?: string[]
+  /** En «user»: archivos de tu Mac adjuntos al mensaje (sus rutas). */
+  files?: string[]
 }
 
 export interface ActionRun {

@@ -5,9 +5,10 @@ import { serverLabel, serverOf, shortToolName } from '@shared/permissions'
 import { dueLabel } from '@shared/plan'
 import { toDay } from '@shared/dates'
 import { MAX_CHAT_IMAGES, shouldPasteAsImage } from '@shared/paste'
+import { MAX_CHAT_FILES } from '@shared/attachments'
 import { imageFiles, toDataUrl } from '../images'
 import type { PastChat } from '@shared/chats'
-import { call, useAction, useData, useEvent } from '../api'
+import { bridge, call, useAction, useData, useEvent } from '../api'
 import { useNav } from '../nav'
 import { inlineApprovalRuns, QuestionCard, ToolInput, toolAction } from './ApprovalHost'
 import { QUESTION_TOOL } from '@shared/questions'
@@ -75,14 +76,14 @@ const LINE_ICON: Partial<Record<RunLogEntry['type'], { icon: Parameters<typeof I
 
 type Line = { e: RunLogEntry; text: string }
 /** Lo que se ve de la conversación: tus mensajes, lo que dice Claude y, entre medias, lo que va haciendo. */
-type Block = { kind: 'user'; text: string; images?: string[] } | { kind: 'claude'; text: string } | { kind: 'steps'; lines: Line[] } | { kind: 'files'; paths: string[] } | { kind: 'error'; text: string }
+type Block = { kind: 'user'; text: string; images?: string[]; files?: string[] } | { kind: 'claude'; text: string } | { kind: 'steps'; lines: Line[] } | { kind: 'files'; paths: string[] } | { kind: 'error'; text: string }
 
 function blocks(run: ActionRun): Block[] {
   const out: Block[] = []
   let saidSinceUser = false
   for (const e of run.log) {
     if (e.type === 'user') {
-      out.push({ kind: 'user', text: e.text, images: e.images })
+      out.push({ kind: 'user', text: e.text, images: e.images, files: e.files })
       saidSinceUser = false
     } else if (e.type === 'text') {
       out.push({ kind: 'claude', text: e.text })
@@ -323,6 +324,23 @@ function ChatPanel({
     setImages((cur) => [...cur, ...urls].slice(0, MAX_CHAT_IMAGES))
     input.current?.focus()
   }
+  /** Archivos de tu Mac (de cualquier tipo) que se mandarán con el próximo mensaje: sus rutas. */
+  const [files, setFiles] = useState<string[]>([])
+  const addFiles = (paths: string[]) => {
+    setFiles((cur) => [...cur, ...paths.filter((p) => p && !cur.includes(p))].slice(0, MAX_CHAT_FILES))
+    input.current?.focus()
+  }
+  /** Lo arrastrado o pegado: lo que viene de un archivo de tu Mac se adjunta; una captura pegada, como imagen. */
+  const takeFiles = (list: FileList): boolean => {
+    const all = Array.from(list)
+    if (!all.length) return false
+    const withPath = all.map((f) => ({ f, path: bridge.pathForFile(f) }))
+    addFiles(withPath.filter((x) => x.path).map((x) => x.path))
+    const loose = imageFiles(list).filter((f) => !withPath.find((x) => x.f === f)?.path)
+    if (loose.length) void addImages(loose)
+    return true
+  }
+  const pick = useAction(async () => addFiles(await call<string[]>('file.pick')))
   const [run, setRun] = useState<ActionRun | null>(initialRun ?? null)
   const [approvals, setApprovals] = useState<ApprovalRequest[]>([])
   const bottom = useRef<HTMLDivElement>(null)
@@ -366,13 +384,15 @@ function ChatPanel({
     const said = (typed ?? text).trim()
     // Lo que llega desde fuera (la caja del dashboard) va sin las imágenes pegadas aquí.
     const pics = typed === undefined ? images : []
-    if (!said && !pics.length && !(item && !run)) return
+    const attached = typed === undefined ? files : []
+    if (!said && !pics.length && !attached.length && !(item && !run)) return
     if (typed === undefined) {
       setText('')
       setImages([])
+      setFiles([])
     }
-    if (!run) setRun(await call<ActionRun>('chat.start', item?.id ?? null, said, draftsOnly, describeScreen(), pics, model))
-    else await call('chat.send', run.id, said, draftsOnly, describeScreen(), pics, model)
+    if (!run) setRun(await call<ActionRun>('chat.start', item?.id ?? null, said, draftsOnly, describeScreen(), pics, model, attached))
+    else await call('chat.send', run.id, said, draftsOnly, describeScreen(), pics, model, attached)
     input.current?.focus()
   })
   // Lo que llega desde fuera se envía tal cual, como si lo hubieras escrito aquí.
@@ -428,6 +448,7 @@ function ChatPanel({
                       ))}
                     </div>
                   ) : null}
+                  {b.files?.length ? <FileChips paths={b.files} /> : null}
                   {b.text ? <div>{b.text}</div> : null}
                 </div>
               </div>
@@ -504,6 +525,11 @@ function ChatPanel({
             ))}
           </div>
         ) : null}
+        {files.length ? (
+          <div className="mt-1">
+            <FileChips paths={files} onRemove={(p) => setFiles((cur) => cur.filter((x) => x !== p))} />
+          </div>
+        ) : null}
         <textarea
           ref={input}
           autoFocus={visible}
@@ -515,22 +541,28 @@ function ChatPanel({
             setMsg(null)
           }}
           onPaste={(e) => {
-            const files = imageFiles(e.clipboardData.files)
+            // Archivos copiados en el Finder: se adjuntan.
+            const fromFinder = Array.from(e.clipboardData.files).some((f) => bridge.pathForFile(f))
+            if (fromFinder) {
+              e.preventDefault()
+              takeFiles(e.clipboardData.files)
+              return
+            }
+            const pics = imageFiles(e.clipboardData.files)
             if (
               !shouldPasteAsImage(
-                files.map((f) => ({ mime: f.type })),
+                pics.map((f) => ({ mime: f.type })),
                 e.clipboardData.getData('text/plain')
               )
             )
               return
             e.preventDefault()
-            void addImages(files)
+            void addImages(pics)
           }}
           onDrop={(e) => {
-            const files = imageFiles(e.dataTransfer.files)
-            if (!files.length) return
+            if (!e.dataTransfer.files.length) return
             e.preventDefault()
-            void addImages(files)
+            takeFiles(e.dataTransfer.files)
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !acta) {
@@ -547,7 +579,7 @@ function ChatPanel({
                   : 'Contéstale o pídele algo más…'
                 : item
                   ? 'Cuéntale cómo quieres que lo haga, o pulsa Intro para que lo resuelva…'
-                  : 'Pídele algo, cuéntale algo o pregúntale… (puedes pegar imágenes)'
+                  : 'Pídele algo, cuéntale algo o pregúntale… (puedes pegar imágenes o arrastrar archivos)'
           }
         />
         <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -563,6 +595,16 @@ function ChatPanel({
               </button>
             </>
           ) : null}
+          {acta ? null : (
+            <button
+              className="rounded-md px-2 py-1 text-[12px] text-muted hover:bg-hover"
+              onClick={() => pick.run()}
+              title="Adjunta archivos de tu Mac (PDF, Excel, Word, imágenes…) para que Claude los lea, los suba a Jira o los mande por Slack"
+            >
+              <Icon name="paperclip" className="mr-1 inline h-3.5 w-3.5" />
+              Adjuntar
+            </button>
+          )}
           {acta ? null : (
             <label className="flex items-center gap-2 text-[12px] text-muted" title="Prepara correos y mensajes, pero no envía ni cambia nada">
               <input type="checkbox" checked={draftsOnly} onChange={(e) => setDraftsOnly(e.target.checked)} />
@@ -600,7 +642,7 @@ function ChatPanel({
                 <Icon name="sparkles" /> Sacar tareas
               </Button>
             ) : (
-              <Button variant="claude" busy={send.busy} disabled={!text.trim() && !images.length && !(item && !run)} onClick={() => send.run()}>
+              <Button variant="claude" busy={send.busy} disabled={!text.trim() && !images.length && !files.length && !(item && !run)} onClick={() => send.run()}>
                 <Icon name="arrow" /> Enviar
               </Button>
             )}
@@ -688,6 +730,27 @@ function Steps({ lines }: { lines: Line[] }) {
 }
 
 /** Los archivos que Claude ha creado o cambiado en tu Mac: un clic los abre, como en la app de Claude. */
+/** Archivos adjuntos a un mensaje, en pequeño: nombre y, si aún no se ha enviado, una × para quitarlo. */
+function FileChips({ paths, onRemove }: { paths: string[]; onRemove?: (path: string) => void }) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {paths.map((p) => (
+        <span key={p} className="flex max-w-full items-center gap-1.5 rounded-lg border border-line bg-panel px-2 py-1 text-[12.5px]" title={p}>
+          <Icon name="file" className="h-3.5 w-3.5 shrink-0 text-muted" />
+          <button className="truncate hover:underline" onClick={() => void call('file.open', p)}>
+            {fileName(p)}
+          </button>
+          {onRemove ? (
+            <button className="shrink-0 text-muted hover:text-ink" onClick={() => onRemove(p)} title="Quitar archivo">
+              <Icon name="x" className="h-3 w-3" />
+            </button>
+          ) : null}
+        </span>
+      ))}
+    </div>
+  )
+}
+
 function FileCards({ paths }: { paths: string[] }) {
   return (
     <div className="space-y-1.5">

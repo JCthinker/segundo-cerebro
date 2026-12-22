@@ -327,6 +327,14 @@ const api: Record<string, (...args: any[]) => unknown> = {
     return withAi(() => importFile(r.filePaths[0]))
   },
 
+  /** «Adjuntar» en el chat: elige uno o varios archivos de cualquier tipo. Devuelve sus rutas. */
+  'file.pick': async () => {
+    const win = BrowserWindow.getFocusedWindow()
+    const opts = { title: 'Adjuntar archivos', properties: ['openFile', 'multiSelections'] as ('openFile' | 'multiSelections')[] }
+    const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+    return r.canceled ? [] : r.filePaths
+  },
+
   // mi flujo
   'workflow.get': () => db.getWorkflow(),
   'workflow.save': (md: string) => {
@@ -414,8 +422,8 @@ const api: Record<string, (...args: any[]) => unknown> = {
   },
 
   // resolver y preguntar
-  'chat.start': (itemId: string | null, text: string, drafts: boolean, where?: string, images?: unknown, model?: unknown) => chatStart(itemId, text, drafts, where, images, model),
-  'chat.send': (runId: string, text: string, drafts: boolean, where?: string, images?: unknown, model?: unknown) => chatSend(runId, text, drafts, where, images, model),
+  'chat.start': (itemId: string | null, text: string, drafts: boolean, where?: string, images?: unknown, model?: unknown, files?: unknown) => chatStart(itemId, text, drafts, where, images, model, files),
+  'chat.send': (runId: string, text: string, drafts: boolean, where?: string, images?: unknown, model?: unknown, files?: unknown) => chatSend(runId, text, drafts, where, images, model, files),
   'chat.stop': (runId: string) => chatStop(runId),
   'chat.close': (runId: string) => chatClose(runId),
   'runs.list': () => db.listRuns(),

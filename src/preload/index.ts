@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 
 type Result = { ok: true; data: unknown } | { ok: false; error: string }
 
@@ -17,5 +17,13 @@ contextBridge.exposeInMainWorld('cerebro', {
   },
   closeCapture(): void {
     ipcRenderer.send('capture-close')
+  },
+  /** Dónde está en tu Mac un archivo arrastrado o pegado ('' si no viene de un archivo, p. ej. una captura). */
+  pathForFile(file: File): string {
+    try {
+      return webUtils.getPathForFile(file)
+    } catch {
+      return ''
+    }
   }
 })
