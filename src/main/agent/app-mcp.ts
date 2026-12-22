@@ -8,6 +8,7 @@ import { dataChanged } from '../events'
 import { getSettings } from '../settings'
 import { itemPatchFromClaude } from '../../shared/item-status'
 import { currentFlow, hideCurrentFlow } from '../flow-now'
+import { showDesign } from '../designs'
 
 const json = (v: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(v, null, 2) }] })
 
@@ -61,6 +62,23 @@ export function cerebroServer(opts: { allowWrites: boolean; onChange?: () => voi
 
   if (opts.allowWrites) {
     tools.push(
+      tool(
+        'show_design',
+        'Le enseña un diseño (boceto, maqueta, prototipo, propuesta visual, gráfico…) en una ventana de la app. Manda html: una página completa y autónoma (CSS y JS dentro; puedes cargar librerías de un CDN). Para retocarlo, vuelve a llamar con el mismo title y el html nuevo, o edita el archivo que devuelve (la ventana se actualiza sola). file sirve para abrir una página .html que ya exista en su ordenador.',
+        {
+          title: z.string().describe('Nombre corto del diseño, p. ej. «Pantalla de pagos»'),
+          html: z.string().optional(),
+          file: z.string().optional().describe('Ruta completa de un .html ya guardado')
+        },
+        async (a) => {
+          try {
+            const path = await showDesign(a)
+            return json({ ok: true, file: path, note: 'Abierto en una ventana de la app. Enlaza este archivo en tu respuesta para que pueda volver a abrirlo.' })
+          } catch (e) {
+            return json({ error: e instanceof Error ? e.message : String(e) })
+          }
+        }
+      ),
       tool(
         'add_item',
         'Apunta un elemento nuevo (promesa, entrega, tarea o decisión) en la lista del usuario. Queda activo directamente, sin pedirle confirmación. Apuntarlo no es hacerlo: no actúes sobre él hasta que te lo pida.',

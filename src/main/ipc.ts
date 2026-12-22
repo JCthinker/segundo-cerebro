@@ -3,6 +3,8 @@ import { readFile, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { REPLACED_BY_REVIEW } from '@shared/notes'
 import { isImagePath, localPath, opensSafely } from '@shared/files'
+import { isHtmlPath } from '@shared/designs'
+import { openWindow } from './designs'
 import { addDays, toDay } from '@shared/dates'
 import { rankItems, scoreItem } from '@shared/priority'
 import { toggleCheck } from '@shared/plan'
@@ -429,6 +431,8 @@ const api: Record<string, (...args: any[]) => unknown> = {
     if (!st) throw new Error('Ese archivo ya no está ahí.')
     // Lo que ejecutaría algo (apps, órdenes…) solo se enseña en el Finder.
     if (!st.isDirectory() && !opensSafely(p)) return shell.showItemInFolder(p), true
+    // Las páginas web (los diseños de Claude) se abren en la ventana de diseños de la app.
+    if (st.isFile() && isHtmlPath(p)) return openWindow(p), true
     const err = await shell.openPath(p)
     if (err) throw new Error(err)
     return true

@@ -25,7 +25,8 @@ const APP_TOOLS: Record<string, string> = {
   get_events: 'Mira tu agenda',
   get_workflow: 'Lee Mi flujo',
   update_item: 'Actualiza la tarea',
-  add_item: 'Apunta una tarea'
+  add_item: 'Apunta una tarea',
+  show_design: 'Te enseña un diseño'
 }
 
 /** Lo que hace Claude con las herramientas de Claude Code, en palabras normales. */

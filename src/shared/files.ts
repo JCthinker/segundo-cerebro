@@ -41,8 +41,16 @@ export const opensSafely = (path: string) => !RUNNABLE.test(path.replace(/\/+$/,
 const WRITERS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit'])
 
 /** La ruta del archivo que crea o cambia este paso de Claude, si lo hace. */
+/** La herramienta con la que Claude te enseña un diseño (su paso guarda en «file» dónde quedó). */
+export const DESIGN_TOOL = 'mcp__cerebro__show_design'
+
 export function writtenFile(e: RunLogEntry): string | null {
-  if (e.type !== 'tool' || !e.toolName || !WRITERS.has(e.toolName)) return null
+  if (e.type !== 'tool' || !e.toolName) return null
+  if (e.toolName === DESIGN_TOOL) {
+    const file = (e.input as { file?: unknown } | undefined)?.file
+    return typeof file === 'string' ? localPath(file) : null
+  }
+  if (!WRITERS.has(e.toolName)) return null
   const input = e.input as { file_path?: unknown; notebook_path?: unknown } | undefined
   const p = typeof input?.file_path === 'string' ? input.file_path : typeof input?.notebook_path === 'string' ? input.notebook_path : null
   return localPath(p)

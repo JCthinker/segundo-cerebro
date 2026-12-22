@@ -15,6 +15,8 @@ import { isLimitError } from '@shared/accounts'
 import { makeGate } from './permissions-gate'
 import { chatModel } from '@shared/models'
 import { getSettings } from '../settings'
+import { designPathFor } from '../designs'
+import { DESIGN_TOOL } from '@shared/files'
 
 /**
  * Conversaciones con Claude desde «Pedir algo» o «Resolver»: como en la app de Claude.
@@ -37,6 +39,7 @@ const ROLE = `Eres el asistente personal del usuario dentro de su app «Segundo 
 - Responde breve, en español llano y sin jerga técnica: qué has hecho, qué quedó en borrador (con el texto completo) y qué le toca hacer a él.
 - No inventes datos: si te falta algo, dilo.
 - El chat muestra Markdown completo, como la app de Claude: tablas, listas, citas, bloques de código, enlaces e imágenes. Usa tablas cuando ayuden a comparar o resumir datos.
+- Si te pide un boceto, una maqueta, un prototipo, una propuesta visual o cualquier cosa que se entienda mejor viéndola, dibújala como una página web y enséñasela con cerebro show_design: se abre en una ventana de la app. Que se vea cuidada y realista (textos en español, datos de ejemplo creíbles). Si te pide cambios, retócala y vuelve a enseñarla con el mismo título.
 - Cuando crees, guardes o menciones un archivo de su ordenador, enlázalo con su ruta completa, p. ej. [informe.xlsx](/Users/…/informe.xlsx): en el chat se convierte en un botón que lo abre. Para enseñarle una imagen de su ordenador, usa ![descripción](/ruta/completa.png).`
 
 interface Session {
@@ -176,6 +179,16 @@ function open(runId: string, itemId: string | null, firstMessage: string, drafts
   })()
 }
 
+/** Lo que se guarda de un paso: de un diseño, su título y dónde queda (no la página entera). */
+function loggedInput(name: string, input: unknown): unknown {
+  if (name !== DESIGN_TOOL) return input
+  const a = (input ?? {}) as { title?: unknown; html?: unknown; file?: unknown }
+  const title = typeof a.title === 'string' ? a.title : 'Diseño'
+  const html = typeof a.html === 'string' ? a.html : undefined
+  const file = typeof a.file === 'string' ? a.file : undefined
+  return { title, file: designPathFor({ title, html, file }) }
+}
+
 function handle(runId: string, s: Session, msg: SDKMessage): void {
   const at = new Date().toISOString()
   if (msg.type === 'assistant') {
@@ -183,7 +196,7 @@ function handle(runId: string, s: Session, msg: SDKMessage): void {
     if (msg.parent_tool_use_id) return
     for (const block of msg.message.content) {
       if (block.type === 'text' && block.text.trim()) log(runId, { at, type: 'text', text: block.text })
-      else if (block.type === 'tool_use') log(runId, { at, type: 'tool', text: block.name, toolName: block.name, input: block.input })
+      else if (block.type === 'tool_use') log(runId, { at, type: 'tool', text: block.name, toolName: block.name, input: loggedInput(block.name, block.input) })
     }
     return
   }
