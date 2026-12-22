@@ -17,7 +17,7 @@ Todo se rige por **Mi flujo**: una página viva que escribes tú, con tus priori
 | --- | --- |
 | **Dashboard** | La pantalla principal: lo atrasado, lo de hoy (por prioridad) con tus reuniones, y una tarjeta por cada uno de los próximos 6 días. Cada cosa aparece el día en que tienes que **empezarla** (fecha límite menos días de preparación). Debajo: lo nuevo que ha detectado Claude para confirmar, lo de más adelante y lo que no tiene fecha. Arriba, una caja para hablar con Claude: lo que escribes va a la conversación de la derecha. |
 | **Historial** | Por días: lo que has completado o descartado, lo que pediste a Claude, lo que hizo y lo que le rechazaste. |
-| **Notas** | Editor de bloques. Escribe `@` para poner una fecha o mencionar otra nota. Al cerrar la nota, Claude detecta lo que tienes que hacer y lo añade a tu lista. Con «La IA puede leerla», arriba de cada nota, decides si la IA tiene acceso a ella. |
+| **Notas** | Editor de bloques. Escribe `@` para poner una fecha o mencionar otra nota o un ticket de Jira. Al cerrar la nota, Claude detecta lo que tienes que hacer y lo añade a tu lista. Con «La IA puede leerla», arriba de cada nota, decides si la IA tiene acceso a ella. |
 | **Notas** | Tus notas, y arriba del todo **Mi flujo**: una página fija (se edita, no se borra) con tus reglas, historial y exportación como skill. |
 | **Ajustes** | Dos pestañas: General (Claude, áreas, brief) y **Entradas** (calendarios, archivos, herramientas y registro). |
 

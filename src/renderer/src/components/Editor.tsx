@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { BubbleMenu } from '@tiptap/react/menus'
 import type { Editor } from '@tiptap/react'
@@ -15,9 +15,11 @@ import { parseCsv, shouldPasteAsImage } from '@shared/paste'
 import { isTableCommand, NEW_TABLE } from '@shared/note-commands'
 import { mentionOptions } from '@shared/mentions'
 import { toDay } from '@shared/dates'
+import { stageOf, type JiraSnapshot } from '@shared/jira'
 import type { Note } from '@shared/types'
+import { useData } from '../api'
 import { imageFiles, toDataUrl } from '../images'
-import { Mention, MentionMenu, MentionNotes, type MentionMenuState } from './Mentions'
+import { Mention, MentionMenu, MentionNotes, MentionTickets, type MentionMenuState, type TicketInfo } from './Mentions'
 
 export function NoteEditor({
   noteId,
@@ -33,6 +35,9 @@ export function NoteEditor({
 }) {
   const notesRef = useRef(notes)
   notesRef.current = notes
+  const tickets = useTickets()
+  const ticketsRef = useRef(tickets)
+  ticketsRef.current = tickets
   // El menú de la @: las teclas llegan por el editor, así que lo último se guarda también en una referencia.
   const [menu, setMenuState] = useState<{ state: MentionMenuState; index: number } | null>(null)
   const menuRef = useRef(menu)
@@ -49,7 +54,7 @@ export function NoteEditor({
         StarterKit,
         TaskList,
         TaskItem.configure({ nested: true }),
-        Placeholder.configure({ placeholder: 'Escribe… Usa # para títulos, - para listas, [] para tareas, /tabla para una tabla, @ para una fecha u otra nota. Puedes pegar imágenes y tablas.' }),
+        Placeholder.configure({ placeholder: 'Escribe… Usa # para títulos, - para listas, [] para tareas, /tabla para una tabla, @ para una fecha, otra nota o un ticket de Jira. Puedes pegar imágenes y tablas.' }),
         Image.configure({ allowBase64: true }),
         Table.configure({ resizable: true, cellMinWidth: 60 }),
         TableRow,
@@ -60,7 +65,7 @@ export function NoteEditor({
         Highlight.configure({ multicolor: true }),
         Mention.configure({
           suggestion: {
-            items: ({ query }) => mentionOptions(query, notesRef.current, noteId, toDay(new Date())),
+            items: ({ query }) => mentionOptions(query, notesRef.current, noteId, toDay(new Date()), ticketsRef.current),
             render: () => ({
               onStart: showMenu,
               onUpdate: showMenu,
@@ -135,7 +140,9 @@ export function NoteEditor({
     <div className="note-editor">
       {editor && <FormatBar editor={editor} />}
       <MentionNotes.Provider value={notes}>
-        <EditorContent editor={editor} />
+        <MentionTickets.Provider value={tickets}>
+          <EditorContent editor={editor} />
+        </MentionTickets.Provider>
       </MentionNotes.Provider>
       {menu ? <MentionMenu menu={menu.state} index={menu.index} onHover={(index) => setMenu({ ...menu, index })} /> : null}
       {editor && <TableMenu editor={editor} />}
@@ -218,4 +225,19 @@ function parse(json: string): object | string {
   } catch {
     return json
   }
+}
+
+/** Los tickets de Jira de la última lectura (iniciativas de ROAD, épicas y tareas de FP), sin repetir. */
+function useTickets(): TicketInfo[] {
+  const { data } = useData<{ snapshot: JiraSnapshot | null }>('jira.get', [], ['jira'])
+  return useMemo(() => {
+    const snap = data?.snapshot
+    if (!snap) return []
+    const out = new Map<string, TicketInfo>()
+    const add = (t: TicketInfo) => !out.has(t.key) && out.set(t.key, t)
+    for (const i of snap.initiatives) add({ key: i.key, title: i.title, url: i.url, initiative: true, done: stageOf(i.status) === 'done' })
+    for (const e of snap.epics) add({ key: e.key, title: e.title, url: e.url, initiative: false, done: false })
+    for (const t of snap.tasks) add({ key: t.key, title: t.title, url: t.url, initiative: false, done: /done|hecho|cerrad|finaliz/i.test(t.status) })
+    return [...out.values()]
+  }, [data])
 }

@@ -6,11 +6,23 @@ import { Suggestion, type SuggestionOptions } from '@tiptap/suggestion'
 import { formatDayLong, toDay } from '@shared/dates'
 import { dateMentionLabel, mentionText, type MentionKind, type MentionOption } from '@shared/mentions'
 import type { Note } from '@shared/types'
+import { call } from '../api'
 import { useNav } from '../nav'
 import { Icon } from './ui'
 
 /** Las notas que hay, para que cada mención muestre siempre el título actual. */
 export const MentionNotes = createContext<Note[]>([])
+
+/** Los tickets de Jira de la última lectura, con el título actual. */
+export interface TicketInfo {
+  key: string
+  title: string
+  url: string | null
+  /** Iniciativa de ROAD: se abre su ficha en la app. Las tareas y épicas se abren en Jira. */
+  initiative: boolean
+  done: boolean
+}
+export const MentionTickets = createContext<TicketInfo[]>([])
 
 // La fecha recién puesta con «Elegir fecha…» abre el calendario en cuanto aparece.
 let openPicker = false
@@ -46,7 +58,7 @@ export const Mention = Node.create<{ suggestion: Omit<SuggestionOptions<MentionO
         allow: ({ editor }) => !editor.isActive('codeBlock') && !editor.isActive('code'),
         command: ({ editor, range, props }) => {
           openPicker = !!props.pick
-          const label = props.kind === 'note' ? props.label : ''
+          const label = props.kind === 'date' ? '' : props.label
           editor
             .chain()
             .focus()
@@ -67,7 +79,7 @@ const plain = (a: Record<string, unknown>) => mentionText(a.kind as MentionKind,
 function MentionChip(props: NodeViewProps) {
   return (
     <NodeViewWrapper as="span" className="mention-wrap">
-      {props.node.attrs.kind === 'date' ? <DateChip {...props} /> : <NoteChip {...props} />}
+      {props.node.attrs.kind === 'date' ? <DateChip {...props} /> : props.node.attrs.kind === 'jira' ? <JiraChip {...props} /> : <NoteChip {...props} />}
     </NodeViewWrapper>
   )
 }
@@ -86,6 +98,32 @@ function NoteChip({ node }: NodeViewProps) {
     <button type="button" className="mention" title="Abrir esta nota" onClick={() => go('notes', note.id)}>
       <Icon name="notes" className="h-3.5 w-3.5" />
       {note.title || 'Sin título'}
+    </button>
+  )
+}
+
+/** Un ticket de Jira: la clave y el título de ahora; al pulsarlo se abre. */
+function JiraChip({ node }: NodeViewProps) {
+  const { openInitiative } = useNav()
+  const key = String(node.attrs.id)
+  const t = useContext(MentionTickets).find((x) => x.key === key)
+  const title = t?.title || String(node.attrs.label ?? '')
+  const open = () => {
+    if (t?.initiative) openInitiative(key)
+    else if (t?.url) void call('shell.open', t.url)
+  }
+  const canOpen = !!t && (t.initiative || !!t.url)
+  return (
+    <button
+      type="button"
+      className={`mention${t?.done ? ' mention-done' : ''}`}
+      title={canOpen ? (t?.initiative ? 'Abrir esta iniciativa' : 'Abrir en Jira') : 'Este ticket no está en la última lectura de Jira'}
+      onClick={open}
+      disabled={!canOpen}
+    >
+      <Icon name="route" className="h-3.5 w-3.5" />
+      <span className="mention-key">{key}</span>
+      {title}
     </button>
   )
 }
@@ -127,6 +165,9 @@ export interface MentionMenuState {
   choose: (o: MentionOption) => void
 }
 
+const MENU_TITLES: Record<MentionKind, string> = { date: 'Fecha', note: 'Notas', jira: 'Jira' }
+const MENU_ICONS = { date: 'calendar', note: 'notes', jira: 'route' } as const
+
 /** El menú que sale al escribir @, pegado al cursor. */
 export function MentionMenu({ menu, index, onHover }: { menu: MentionMenuState; index: number; onHover: (i: number) => void }) {
   const box = useRef<HTMLDivElement>(null)
@@ -153,7 +194,7 @@ export function MentionMenu({ menu, index, onHover }: { menu: MentionMenuState; 
     <div ref={box} role="listbox" aria-label="Mencionar" className="mention-menu" style={pos ?? { visibility: 'hidden', left: 0, top: 0 }}>
       {menu.items.map((o, i) => (
         <div key={`${o.kind}-${o.id}-${o.label}`}>
-          {i === 0 || menu.items[i - 1].kind !== o.kind ? <div className="mention-menu-title">{o.kind === 'date' ? 'Fecha' : 'Notas'}</div> : null}
+          {i === 0 || menu.items[i - 1].kind !== o.kind ? <div className="mention-menu-title">{MENU_TITLES[o.kind]}</div> : null}
           <button
             type="button"
             role="option"
@@ -164,7 +205,7 @@ export function MentionMenu({ menu, index, onHover }: { menu: MentionMenuState; 
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => menu.choose(o)}
           >
-            <Icon name={o.kind === 'date' ? 'calendar' : 'notes'} className="h-3.5 w-3.5 shrink-0 text-faint" />
+            <Icon name={MENU_ICONS[o.kind]} className="h-3.5 w-3.5 shrink-0 text-faint" />
             <span className="min-w-0 truncate">{o.label}</span>
             {o.hint ? <span className="ml-auto shrink-0 pl-3 text-[11.5px] text-faint">{o.hint}</span> : null}
           </button>

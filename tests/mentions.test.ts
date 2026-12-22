@@ -52,6 +52,27 @@ describe('menú de la @', () => {
   })
 })
 
+describe('tickets de Jira con @', () => {
+  const tickets = [
+    { key: 'ROAD-12', title: 'Pagos con Bizum' },
+    { key: 'ROAD-120', title: 'Onboarding nuevo', done: true },
+    { key: 'FP-7', title: 'Pantalla de pagos' }
+  ]
+  const jira = (q: string) => mentionOptions(q, [], 'x', today, tickets).filter((o) => o.kind === 'jira').map((o) => o.id)
+  it('busca por clave o por título, sin fijarse en tildes ni mayúsculas', () => {
+    expect(jira('road-12')).toEqual(['ROAD-12', 'ROAD-120'])
+    expect(jira('fp')).toEqual(['FP-7'])
+    expect(jira('pagos')).toEqual(['ROAD-12', 'FP-7'])
+  })
+  it('los terminados van al final', () => {
+    expect(jira('road')).toEqual(['ROAD-12', 'ROAD-120'])
+    expect(jira('')).toEqual(['ROAD-12', 'FP-7', 'ROAD-120'])
+  })
+  it('en el texto queda la clave y el título, para que se encuentre al buscar', () => {
+    expect(mentionText('jira', 'ROAD-12', 'Pagos con Bizum')).toBe('ROAD-12 Pagos con Bizum')
+  })
+})
+
 describe('menciones a notas privadas', () => {
   const m = (id: string, label: string) => ({ type: 'mention', attrs: { kind: 'note', id, label } })
   const note = {

@@ -1,7 +1,15 @@
 import { addDays, diffDays, formatDayLong, parseDay, toDay } from './dates'
 
-/** Menciones con @ dentro de una nota: una fecha (id = YYYY-MM-DD) u otra nota (id = la nota). */
-export type MentionKind = 'date' | 'note'
+/** Menciones con @ dentro de una nota: una fecha (id = YYYY-MM-DD), otra nota (id = la nota) o un ticket de Jira (id = ROAD-12). */
+export type MentionKind = 'date' | 'note' | 'jira'
+
+/** Un ticket de Jira que se puede mencionar. */
+export interface MentionTicket {
+  key: string
+  title: string
+  /** Ya terminado: sale detrás de los demás. */
+  done?: boolean
+}
 
 /** Una opción del menú que sale al escribir @. */
 export interface MentionOption {
@@ -80,11 +88,19 @@ export function dateMentionLabel(day: string, today: string): string {
 
 /** Cómo queda la mención en el texto que se busca y que lee Claude. Las fechas, completas: «hoy» dejaría de ser cierto mañana. */
 export function mentionText(kind: MentionKind, id: string, label: string): string {
-  return kind === 'date' ? `${formatDayLong(id)} de ${parseDay(id).getFullYear()}` : `@${label || UNTITLED}`
+  if (kind === 'date') return `${formatDayLong(id)} de ${parseDay(id).getFullYear()}`
+  if (kind === 'jira') return label ? `${id} ${label}` : id
+  return `@${label || UNTITLED}`
 }
 
-/** Lo que se ofrece al escribir @: primero fechas, después notas. */
-export function mentionOptions(query: string, notes: { id: string; title: string }[], currentId: string, today: string): MentionOption[] {
+/** Lo que se ofrece al escribir @: primero fechas, después notas y tickets de Jira. */
+export function mentionOptions(
+  query: string,
+  notes: { id: string; title: string }[],
+  currentId: string,
+  today: string,
+  tickets: MentionTicket[] = []
+): MentionOption[] {
   const q = norm(query)
   // «@ algo» (espacio justo después) no es una mención.
   if (/^\s/.test(query)) return []
@@ -101,7 +117,15 @@ export function mentionOptions(query: string, notes: { id: string; title: string
     .filter(({ t }) => words.every((w) => t.includes(w)))
   const starts = (t: string) => (q && t.startsWith(q) ? 0 : 1)
   found.sort((a, b) => starts(a.t) - starts(b.t))
-  return [...dates, ...found.slice(0, 6).map(({ n }): MentionOption => ({ kind: 'note', id: n.id, label: n.title || UNTITLED }))]
+  const jira = tickets
+    .map((t) => ({ t, k: norm(t.key), text: norm(`${t.key} ${t.title}`) }))
+    .filter(({ text }) => words.every((w) => text.includes(w)))
+    // Primero el ticket cuya clave es justo lo escrito, luego los que empiezan así, y los terminados al final.
+    .map((x) => ({ ...x, rank: (x.k === q ? 0 : x.k.startsWith(q) || x.text.startsWith(q) ? 1 : 2) + (x.t.done ? 3 : 0) }))
+    .sort((a, b) => a.rank - b.rank)
+    .slice(0, q ? 6 : 3)
+    .map(({ t }): MentionOption => ({ kind: 'jira', id: t.key, label: t.title, hint: t.key }))
+  return [...dates, ...found.slice(0, 6).map(({ n }): MentionOption => ({ kind: 'note', id: n.id, label: n.title || UNTITLED })), ...jira]
 }
 
 /** Notas mencionadas en el contenido guardado de una nota. */
