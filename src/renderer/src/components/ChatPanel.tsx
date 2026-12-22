@@ -1,11 +1,14 @@
 import { describeScreen } from '../screen'
 import { useEffect, useRef, useState } from 'react'
-import type { ActionRun, ApprovalRequest, Item, RunLogEntry } from '@shared/types'
+import type { ActionRun, ApprovalRequest, Item, Note, RunLogEntry } from '@shared/types'
 import { serverLabel, serverOf, shortToolName } from '@shared/permissions'
 import { dueLabel } from '@shared/plan'
 import { toDay } from '@shared/dates'
 import { MAX_CHAT_IMAGES, shouldPasteAsImage } from '@shared/paste'
 import { MAX_CHAT_FILES } from '@shared/attachments'
+import { chatNote, noteOptions, noteQuery, notesInText, splitChatNotes, type ChatNote } from '@shared/chat-notes'
+import type { MentionOption } from '@shared/mentions'
+import { MentionMenu } from './Mentions'
 import { imageFiles, toDataUrl } from '../images'
 import type { PastChat } from '@shared/chats'
 import { bridge, call, useAction, useData, useEvent } from '../api'
@@ -76,14 +79,14 @@ const LINE_ICON: Partial<Record<RunLogEntry['type'], { icon: Parameters<typeof I
 
 type Line = { e: RunLogEntry; text: string }
 /** Lo que se ve de la conversación: tus mensajes, lo que dice Claude y, entre medias, lo que va haciendo. */
-type Block = { kind: 'user'; text: string; images?: string[]; files?: string[] } | { kind: 'claude'; text: string } | { kind: 'steps'; lines: Line[] } | { kind: 'files'; paths: string[] } | { kind: 'error'; text: string }
+type Block = { kind: 'user'; text: string; images?: string[]; files?: string[]; notes?: ChatNote[] } | { kind: 'claude'; text: string } | { kind: 'steps'; lines: Line[] } | { kind: 'files'; paths: string[] } | { kind: 'error'; text: string }
 
 function blocks(run: ActionRun): Block[] {
   const out: Block[] = []
   let saidSinceUser = false
   for (const e of run.log) {
     if (e.type === 'user') {
-      out.push({ kind: 'user', text: e.text, images: e.images, files: e.files })
+      out.push({ kind: 'user', text: e.text, images: e.images, files: e.files, notes: e.notes })
       saidSinceUser = false
     } else if (e.type === 'text') {
       out.push({ kind: 'claude', text: e.text })
@@ -175,6 +178,7 @@ export function ChatDock({
   defaultModel: string
 }) {
   const [width, setWidth] = usePanelWidth()
+  const { data: notes } = useData<Note[]>('notes.list', [], ['notes'])
   if (!tabs.length) return null
   const busy = tabs.map((t) => info[t.key]).filter((i) => i && i.state !== 'idle')
   const waiting = busy.some((i) => i.state === 'waiting')
@@ -263,6 +267,7 @@ export function ChatDock({
             initialGoal={t.goal}
             initialRun={t.run}
             incoming={t.incoming ?? null}
+            notes={notes ?? []}
             shortcut={shortcut}
             defaultModel={defaultModel}
             onInfo={(i) => onInfo(t.key, i)}
@@ -278,6 +283,7 @@ function ChatPanel({
   initialGoal,
   initialRun,
   incoming,
+  notes,
   visible,
   shortcut,
   defaultModel,
@@ -287,6 +293,8 @@ function ChatPanel({
   initialGoal?: string
   initialRun?: ActionRun
   incoming: Incoming | null
+  /** Todas las notas, para mencionarlas con @. */
+  notes: Note[]
   visible: boolean
   shortcut: string | null
   defaultModel: string
@@ -340,6 +348,28 @@ function ChatPanel({
     if (loose.length) void addImages(loose)
     return true
   }
+  /** Notas elegidas con @. Solo se mandan las que siguen escritas en el mensaje. */
+  const [picked, setPicked] = useState<ChatNote[]>([])
+  const [caret, setCaret] = useState(0)
+  const [menuIndex, setMenuIndex] = useState(0)
+  /** La @ cuyo menú has cerrado con Esc: no vuelve a salir hasta que escribas otra. */
+  const [closedAt, setClosedAt] = useState<number | null>(null)
+  const typing = acta || !visible ? null : noteQuery(text, caret, picked)
+  const options = typing && typing.from !== closedAt ? noteOptions(typing.query, notes, toDay(new Date())) : []
+  const marked = Math.min(menuIndex, options.length - 1)
+  const mention = (o: MentionOption) => {
+    if (!typing) return
+    const n = chatNote({ id: o.id, title: o.label })
+    const before = `${text.slice(0, typing.from)}@${n.title} `
+    setPicked((cur) => [...cur.filter((x) => x.id !== n.id), n])
+    setText(before + text.slice(caret).replace(/^ /, ''))
+    setCaret(before.length)
+    // El cursor se coloca cuando el texto nuevo ya está en la caja.
+    requestAnimationFrame(() => {
+      input.current?.focus()
+      input.current?.setSelectionRange(before.length, before.length)
+    })
+  }
   const pick = useAction(async () => addFiles(await call<string[]>('file.pick')))
   const [run, setRun] = useState<ActionRun | null>(initialRun ?? null)
   const [approvals, setApprovals] = useState<ApprovalRequest[]>([])
@@ -385,14 +415,16 @@ function ChatPanel({
     // Lo que llega desde fuera (la caja del dashboard) va sin las imágenes pegadas aquí.
     const pics = typed === undefined ? images : []
     const attached = typed === undefined ? files : []
+    const mentioned = typed === undefined ? notesInText(said, picked) : []
     if (!said && !pics.length && !attached.length && !(item && !run)) return
     if (typed === undefined) {
       setText('')
       setImages([])
       setFiles([])
+      setPicked([])
     }
-    if (!run) setRun(await call<ActionRun>('chat.start', item?.id ?? null, said, draftsOnly, describeScreen(), pics, model, attached))
-    else await call('chat.send', run.id, said, draftsOnly, describeScreen(), pics, model, attached)
+    if (!run) setRun(await call<ActionRun>('chat.start', item?.id ?? null, said, draftsOnly, describeScreen(), pics, model, attached, mentioned))
+    else await call('chat.send', run.id, said, draftsOnly, describeScreen(), pics, model, attached, mentioned)
     input.current?.focus()
   })
   // Lo que llega desde fuera se envía tal cual, como si lo hubieras escrito aquí.
@@ -449,7 +481,7 @@ function ChatPanel({
                     </div>
                   ) : null}
                   {b.files?.length ? <FileChips paths={b.files} /> : null}
-                  {b.text ? <div>{b.text}</div> : null}
+                  {b.text ? <UserText text={b.text} mentioned={b.notes ?? []} notes={notes} /> : null}
                 </div>
               </div>
             ) : b.kind === 'claude' ? (
@@ -538,8 +570,14 @@ function ChatPanel({
           value={text}
           onChange={(e) => {
             setText(e.target.value)
+            setCaret(e.target.selectionStart)
+            setMenuIndex(0)
+            if (closedAt !== null && e.target.value[closedAt] !== '@') setClosedAt(null)
             setMsg(null)
           }}
+          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+          onBlur={() => setClosedAt(typing?.from ?? null)}
+          onFocus={() => setClosedAt(null)}
           onPaste={(e) => {
             // Archivos copiados en el Finder: se adjuntan.
             const fromFinder = Array.from(e.clipboardData.files).some((f) => bridge.pathForFile(f))
@@ -565,6 +603,17 @@ function ChatPanel({
             takeFiles(e.dataTransfer.files)
           }}
           onKeyDown={(e) => {
+            if (options.length && !e.nativeEvent.isComposing) {
+              const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
+              if (step) setMenuIndex((marked + step + options.length) % options.length)
+              else if (e.key === 'Escape') setClosedAt(typing?.from ?? null)
+              else if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') mention(options[marked])
+              if (step || e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+                e.preventDefault()
+                e.stopPropagation()
+                return
+              }
+            }
             if (e.key === 'Enter' && !e.shiftKey && !acta) {
               e.preventDefault()
               void send.run()
@@ -579,9 +628,24 @@ function ChatPanel({
                   : 'Contéstale o pídele algo más…'
                 : item
                   ? 'Cuéntale cómo quieres que lo haga, o pulsa Intro para que lo resuelva…'
-                  : 'Pídele algo, cuéntale algo o pregúntale… (puedes pegar imágenes o arrastrar archivos)'
+                  : 'Pídele algo, cuéntale algo o pregúntale… (con @ mencionas una nota; también puedes pegar imágenes o arrastrar archivos)'
           }
         />
+        {options.length ? (
+          <MentionMenu
+            menu={{
+              items: options,
+              // Siempre encima de la caja, para no tapar los botones.
+              rect: () => {
+                const r = input.current?.getBoundingClientRect()
+                return r ? new DOMRect(r.left, r.top, r.width, window.innerHeight - r.top) : null
+              },
+              choose: mention
+            }}
+            index={marked}
+            onHover={setMenuIndex}
+          />
+        ) : null}
         <div className="mt-2 flex flex-wrap items-center gap-2">
           {!run && !item ? (
             <>
@@ -649,6 +713,33 @@ function ChatPanel({
           </div>
         </div>
       </div>
+    </div>
+  )
+}
+
+/** Lo que escribiste, con las notas mencionadas como botones que las abren. */
+function UserText({ text, mentioned, notes }: { text: string; mentioned: ChatNote[]; notes: Note[] }) {
+  const { go } = useNav()
+  return (
+    <div>
+      {splitChatNotes(text, mentioned).map((p, i) => {
+        if (!p.note) return p.text
+        const id = p.note.id
+        const exists = notes.some((n) => n.id === id)
+        return (
+          <button
+            key={i}
+            type="button"
+            className={`mention mention-chat${exists ? '' : ' mention-gone'}`}
+            title={exists ? 'Abrir esta nota' : 'Esta nota ya no existe'}
+            disabled={!exists}
+            onClick={() => go('notes', id)}
+          >
+            <Icon name="notes" className="h-3.5 w-3.5" />
+            {p.note.title}
+          </button>
+        )
+      })}
     </div>
   )
 }

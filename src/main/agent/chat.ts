@@ -5,6 +5,7 @@ import { requestTitle } from '@shared/history'
 import { notesForPrompt } from '@shared/item-notes'
 import { cleanImages } from '@shared/paste'
 import { attachmentsLabel, attachmentsNote, cleanFiles } from '@shared/attachments'
+import { chatNotesNote, cleanChatNotes } from '@shared/chat-notes'
 import { app } from 'electron'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -44,6 +45,7 @@ const ROLE = `Eres el asistente personal del usuario dentro de su app «Segundo 
 - No inventes datos: si te falta algo, dilo.
 - El chat muestra Markdown completo, como la app de Claude: tablas, listas, citas, bloques de código, enlaces e imágenes. Usa tablas cuando ayuden a comparar o resumir datos.
 - Si te pide un boceto, una maqueta, un prototipo, una propuesta visual o cualquier cosa que se entienda mejor viéndola, dibújala como una página web y enséñasela con cerebro show_design: se abre en una ventana de la app. Que se vea cuidada y realista (textos en español, datos de ejemplo creíbles). Si te pide cambios, retócala y vuelve a enseñarla con el mismo título.
+- Si menciona notas suyas con @, al final de su mensaje tienes cuáles son: léelas con cerebro get_note antes de contestar.
 - Si te adjunta archivos, al final de su mensaje tienes dónde están en su Mac. Léelos si hace falta y, si te pide subirlos o mandarlos (a Jira, Slack, correo…), usa el archivo tal cual con la herramienta que toque. Si la herramienta no permite adjuntar archivos, díselo en una frase y propón la alternativa (p. ej. que lo arrastre él).
 - Cuando crees, guardes o menciones un archivo de su ordenador, enlázalo con su ruta completa, p. ej. [informe.xlsx](/Users/…/informe.xlsx): en el chat se convierte en un botón que lo abre. Para enseñarle una imagen de su ordenador, usa ![descripción](/ruta/completa.png).`
 
@@ -91,36 +93,38 @@ function setStatus(runId: string, status: ActionRun['status']): void {
 /** Lo que tiene en pantalla, para que «esto» o «esta iniciativa» se entiendan. No se guarda en el historial. */
 const screenNote = (where?: string) => (where?.trim() ? `\n\n[Pantalla que tiene abierta en la app: ${where.trim()}]` : '')
 
-export function chatStart(itemId: string | null, text: string, drafts: boolean, where?: string, rawImages?: unknown, pickedModel?: unknown, rawFiles?: unknown): ActionRun {
+export function chatStart(itemId: string | null, text: string, drafts: boolean, where?: string, rawImages?: unknown, pickedModel?: unknown, rawFiles?: unknown, rawNotes?: unknown): ActionRun {
   const item = itemId ? db.getItem(itemId) : null
   const images = cleanImages(rawImages)
   const files = cleanFiles(rawFiles)
+  const notes = cleanChatNotes(rawNotes, db.getNote)
   const said = text.trim()
   const run = db.createRun(itemId, item ? item.title : said ? requestTitle(said) : files.length ? 'Archivos para Claude' : images.length ? 'Imagen para Claude' : requestTitle(said), drafts ? 'drafts' : 'normal')
-  if (said || images.length || files.length) log(run.id, { at: new Date().toISOString(), type: 'user', text: said, ...(images.length ? { images } : {}), ...(files.length ? { files } : {}) })
+  if (said || images.length || files.length) log(run.id, { at: new Date().toISOString(), type: 'user', text: said, ...(images.length ? { images } : {}), ...(files.length ? { files } : {}), ...(notes.length ? { notes } : {}) })
   const ask = said || emptyAsk(images, files)
   const first = [describeItem(itemId), ask ? `Lo que te pide: ${ask}` : 'Resuélvelo.'].filter(Boolean).join('\n\n')
-  open(run.id, itemId, first + attachmentsNote([...files, ...savePasted(images)]) + screenNote(where) + (drafts ? DRAFTS_NOTE : ''), drafts, chatModel(pickedModel, getSettings()), images)
+  open(run.id, itemId, first + chatNotesNote(notes) + attachmentsNote([...files, ...savePasted(images)]) + screenNote(where) + (drafts ? DRAFTS_NOTE : ''), drafts, chatModel(pickedModel, getSettings()), images)
   dataChanged('runs')
   return db.getRun(run.id)!
 }
 
 /** Le escribe algo más. Si la conversación ya no estaba abierta (p. ej. tras reiniciar), la retoma con lo anterior. */
-export function chatSend(runId: string, text: string, drafts: boolean, where?: string, rawImages?: unknown, pickedModel?: unknown, rawFiles?: unknown): void {
+export function chatSend(runId: string, text: string, drafts: boolean, where?: string, rawImages?: unknown, pickedModel?: unknown, rawFiles?: unknown, rawNotes?: unknown): void {
   const images = cleanImages(rawImages)
   const files = cleanFiles(rawFiles)
+  const notes = cleanChatNotes(rawNotes, db.getNote)
   const said = text.trim()
   const run = db.getRun(runId)
   if ((!said && !images.length && !files.length) || !run) return
-  log(runId, { at: new Date().toISOString(), type: 'user', text: said, ...(images.length ? { images } : {}), ...(files.length ? { files } : {}) })
-  const msg = (said || emptyAsk(images, files)) + attachmentsNote([...files, ...savePasted(images)]) + screenNote(where) + (drafts ? DRAFTS_NOTE : '')
+  log(runId, { at: new Date().toISOString(), type: 'user', text: said, ...(images.length ? { images } : {}), ...(files.length ? { files } : {}), ...(notes.length ? { notes } : {}) })
+  const msg = (said || emptyAsk(images, files)) + chatNotesNote(notes) + attachmentsNote([...files, ...savePasted(images)]) + screenNote(where) + (drafts ? DRAFTS_NOTE : '')
   const model = chatModel(pickedModel, getSettings())
   const s = sessions.get(runId)
   if (!s) {
     const before = run.log
       .filter((e) => e.type === 'user' || e.type === 'result')
       .slice(0, -1)
-      .map((e) => `${e.type === 'user' ? 'Usuario' : 'Tú'}: ${e.text}${e.images?.length ? ' [con imagen]' : ''}${attachmentsLabel(e.files ?? [])}`)
+      .map((e) => `${e.type === 'user' ? 'Usuario' : 'Tú'}: ${e.text}${e.images?.length ? ' [con imagen]' : ''}${attachmentsLabel(e.files ?? [])}${chatNotesNote(e.notes ?? [])}`)
       .join('\n\n')
     open(runId, run.itemId, `${describeItem(run.itemId)}\n\nConversación hasta ahora:\n${before}\n\nAhora te dice: ${msg}`, drafts, model, images)
     return

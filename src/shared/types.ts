@@ -143,6 +143,8 @@ export interface RunLogEntry {
   images?: string[]
   /** En «user»: archivos de tu Mac adjuntos al mensaje (sus rutas). */
   files?: string[]
+  /** En «user»: notas mencionadas con @ en el mensaje. */
+  notes?: { id: string; title: string }[]
 }
 
 export interface ActionRun {

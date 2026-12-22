@@ -547,6 +547,10 @@ h1 {
 button.mention:hover {
   background: var(--selected);
 }
+/* En el chat, tu mensaje ya tiene ese fondo: uno más marcado para que se distinga. */
+.mention-chat {
+  background: var(--selected);
+}
 .mention-key {
   margin-right: 0.35em;
   color: var(--muted);
