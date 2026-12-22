@@ -41,7 +41,15 @@ Si en esta versión entran varios cambios desde la anterior, júntalos. Para ver
 npm run release -- "Notas de la versión"
 ```
 
-Si es un cambio grande (cambia cómo se ve o se usa la app, o él lo pide), sube el segundo número (0.1.x → 0.2.0):
+### Qué número subir: lo decides tú
+
+Él no lo va a decir: elige tú según la importancia de **todo lo que entra** desde la versión anterior (el `git log` del paso 3), pensando en lo que nota él, no en cuánto código cambia.
+
+- **Último número** (0.2.24 → 0.2.25), lo normal (sin `RELEASE_BUMP`): arreglos y mejoras de algo que ya existe. Ejemplos: ordenar y fijar notas, mencionar tickets con @, un botón nuevo en una pantalla, textos, rapidez.
+- **Segundo número** (0.2.x → 0.3.0), `RELEASE_BUMP=minor`: cambia cómo usa la app. Ejemplos: una pantalla o una función grande nueva (un navegador dentro de la app, conectar una herramienta nueva como Jira o el calendario), un rediseño que se ve a simple vista, una forma distinta de trabajar (por ejemplo, el dashboard pasa a centrarse en Jira), o muchas mejoras juntas que en conjunto se notan como una etapa nueva.
+- **Primer número** (1.0.0), `RELEASE_BUMP=major`: nunca por tu cuenta. Solo si él dice que la app está «terminada» o lo pide.
+
+Si dudas entre los dos primeros, elige el último número. Si él pide uno concreto, haz lo que diga.
 
 ```bash
 RELEASE_BUMP=minor npm run release -- "Notas de la versión"
@@ -59,5 +67,5 @@ gh release view --json tagName,assets -q '.tagName + " " + (.assets | length | t
 
 Tiene que salir la versión nueva con un archivo adjunto. Después dile al usuario, en dos frases:
 
-- qué versión ha salido y qué cambia para él;
+- qué versión ha salido y qué cambia para él, y en media frase por qué ese número (por ejemplo «sube el último número porque mejora algo que ya tenías»);
 - que su Mac la instalará sola en las próximas horas, o al momento en **Ajustes → General → Actualizaciones → Buscar ahora**.
