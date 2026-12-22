@@ -14,7 +14,7 @@ import { QUESTION_TOOL } from '@shared/questions'
 import { Markdown } from './Markdown'
 import { fileName, isImagePath, writtenFile } from '@shared/files'
 import { SourceLine } from './ItemRow'
-import { MODEL_OPTIONS, modelShortLabel } from '@shared/models'
+import { MAIN_MODELS, MODEL_OPTIONS, OTHER_MODELS, modelShortLabel } from '@shared/models'
 import { Button, ErrorNote, Icon, inputCls, Pill, Spinner, textareaCls } from './ui'
 
 /** Lo que hace la app por dentro, en palabras normales. */
@@ -573,11 +573,18 @@ function ChatPanel({
             <label className="flex items-center gap-1 text-[12px] text-muted" title="Con qué modelo de Claude habla esta conversación. Puedes cambiarlo cuando quieras: vale desde tu siguiente mensaje.">
               <Icon name="sparkles" className="h-3.5 w-3.5" />
               <select className="cursor-pointer rounded-md bg-transparent py-1 pr-1 text-[12px] text-muted hover:bg-hover hover:text-ink" value={model} onChange={(e) => pickModel(e.target.value)}>
-                {MODEL_OPTIONS.map((m) => (
+                {MAIN_MODELS.map((m) => (
                   <option key={m.id} value={m.id}>
                     {modelShortLabel(m.id)}
                   </option>
                 ))}
+                <optgroup label="Otros modelos">
+                  {OTHER_MODELS.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {modelShortLabel(m.id)}
+                    </option>
+                  ))}
+                </optgroup>
                 {MODEL_OPTIONS.some((m) => m.id === model) ? null : <option value={model}>{model}</option>}
               </select>
             </label>

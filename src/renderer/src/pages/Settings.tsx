@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { UsageRow, UsageSummary } from '@shared/usage-log'
 import type { AiStatus, Settings as S } from '@shared/types'
 import { antigravityModel, type AntigravityStatus } from '@shared/antigravity'
-import { MODEL_OPTIONS } from '@shared/models'
+import { MAIN_MODELS, MODEL_OPTIONS, OTHER_MODELS } from '@shared/models'
 import { accountLabel, MAIN_ACCOUNT, type ClaudeAccount } from '@shared/accounts'
 import { call, useAction, useData } from '../api'
 import { useUpdateStatus } from '../components/UpdateBanner'
@@ -172,11 +172,18 @@ function ModelSelect({ value, onChange, antigravity = [] }: { value: string; onC
   const known = [...MODEL_OPTIONS, ...antigravity].some((m) => m.id === value)
   return (
     <select className={inputCls} value={value} onChange={(e) => onChange(e.target.value)}>
-      {MODEL_OPTIONS.map((m) => (
+      {MAIN_MODELS.map((m) => (
         <option key={m.id} value={m.id}>
           {m.label}
         </option>
       ))}
+      <optgroup label="Otros modelos">
+        {OTHER_MODELS.map((m) => (
+          <option key={m.id} value={m.id}>
+            {m.label}
+          </option>
+        ))}
+      </optgroup>
       {antigravity.length ? (
         <optgroup label="Antigravity (Google)">
           {antigravity.map((m) => (
