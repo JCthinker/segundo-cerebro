@@ -226,6 +226,19 @@ export function App() {
               </div>
             </div>
           </div>
+          <button
+            aria-pressed={settings.keepAwake}
+            onClick={() => void call('settings.update', { keepAwake: !settings.keepAwake }).then(reloadSettings)}
+            className={`no-drag flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12px] ${settings.keepAwake ? 'bg-selected font-medium text-ink' : 'text-faint hover:bg-hover hover:text-muted'}`}
+            title={
+              settings.keepAwake
+                ? 'El ordenador no se dormirá mientras la app esté abierta (la pantalla sí puede apagarse, y si cierras la tapa se duerme). Pulsa para quitarlo.'
+                : 'Pulsa para que el ordenador no se duerma mientras la app esté abierta'
+            }
+          >
+            <Icon name="coffee" className="h-3.5 w-3.5" />
+            {settings.keepAwake ? 'No se duerme' : 'Mantener despierto'}
+          </button>
           <VersionButton />
           <button
             onClick={() => go('settings')}

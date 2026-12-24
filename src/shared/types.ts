@@ -170,6 +170,8 @@ export interface Settings {
   useClaudeCodeConnections: boolean
   /** Conexiones de la cuenta de claude.ai (p. ej. «claude.ai Gmail») que el usuario ha apagado. Las demás se usan. */
   claudeConnectorsOff: string[]
+  /** El ordenador no entra en reposo solo mientras la app está abierta. */
+  keepAwake: boolean
   onboarded: boolean
 }
 

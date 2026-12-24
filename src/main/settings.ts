@@ -14,6 +14,7 @@ export function getSettings(): Settings {
     briefHour: Number(db.getSetting('briefHour') ?? DEFAULT_MORNING_HOUR),
     useClaudeCodeConnections: db.getSetting('useClaudeCodeConnections') === '1',
     claudeConnectorsOff: parseList(db.getSetting('claudeConnectorsOff')),
+    keepAwake: db.getSetting('keepAwake') === '1',
     onboarded: db.getSetting('onboarded') === '1'
   }
 }
@@ -25,6 +26,7 @@ export function updateSettings(patch: Partial<Settings> & { apiKey?: string | nu
   if (patch.briefHour !== undefined) db.setSetting('briefHour', String(patch.briefHour))
   if (patch.useClaudeCodeConnections !== undefined) db.setSetting('useClaudeCodeConnections', patch.useClaudeCodeConnections ? '1' : '0')
   if (patch.claudeConnectorsOff !== undefined) db.setSetting('claudeConnectorsOff', JSON.stringify([...new Set(patch.claudeConnectorsOff)]))
+  if (patch.keepAwake !== undefined) db.setSetting('keepAwake', patch.keepAwake ? '1' : '0')
   if (patch.onboarded !== undefined) db.setSetting('onboarded', patch.onboarded ? '1' : '0')
   if (patch.apiKey !== undefined) db.setSetting('apiKey', patch.apiKey ? encrypt(patch.apiKey.trim()) : null)
   return getSettings()

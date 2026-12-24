@@ -21,6 +21,8 @@ Todo se rige por **Mi flujo**: una página viva que escribes tú, con tus priori
 | **Notas** | Tus notas, y arriba del todo **Mi flujo**: una página fija (se edita, no se borra) con tus reglas, historial y exportación como skill. |
 | **Ajustes** | Dos pestañas: General (Claude, áreas, brief) y **Entradas** (calendarios, archivos, herramientas y registro). |
 
+**Mantener despierto:** con el botón de arriba a la derecha, el ordenador no se duerme por inactividad mientras la app esté abierta. La pantalla sí puede apagarse, y al cerrar la tapa se duerme.
+
 **Captura rápida:** desde cualquier app, con ⌥ Espacio (o ⌘ ⇧ Espacio si el primero está ocupado).
 
 ## Cómo decide qué es lo importante

@@ -13,6 +13,7 @@ import type { CalendarEvent, MeetingInfo, TodayView } from '@shared/types'
 import * as db from './db'
 import { dataChanged } from './events'
 import { getSettings, updateSettings } from './settings'
+import { setKeepAwake } from './keep-awake'
 import { seedDemo, seedTemplateOnly } from './seed'
 import { agentEnv, cachedAiStatus, friendlyError, markAiFailure, markAiOk, testAi } from './agent/client'
 import { connectorLabel, listClaudeConnectors } from './agent/connectors'
@@ -99,7 +100,11 @@ function meetingInfo(events: CalendarEvent[]): Record<string, MeetingInfo> {
 const api: Record<string, (...args: any[]) => unknown> = {
   // ajustes e IA
   'settings.get': () => ({ ...getSettings(), shortcut: shortcutLabel() }),
-  'settings.update': (patch) => updateSettings(patch),
+  'settings.update': (patch) => {
+    const s = updateSettings(patch)
+    setKeepAwake(s.keepAwake)
+    return s
+  },
   'ai.status': () => cachedAiStatus(),
   'update.status': () => updateStatus(),
   'update.check': () => checkForUpdate(),

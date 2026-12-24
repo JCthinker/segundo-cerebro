@@ -3,7 +3,8 @@ import { join } from 'node:path'
 import { isEmpty, openDb } from './db'
 import { seedDemo } from './seed'
 import { moveOldNewsToList } from './novedades'
-import { moveToMorningOnly, updateSettings } from './settings'
+import { getSettings, moveToMorningOnly, updateSettings } from './settings'
+import { setKeepAwake } from './keep-awake'
 import { registerIpc } from './ipc'
 import { startScheduler } from './scheduler'
 import { readPendingNotes } from './note-extract'
@@ -111,6 +112,7 @@ app.whenReady().then(() => {
   }
   moveOldNewsToList()
   moveToMorningOnly()
+  setKeepAwake(getSettings().keepAwake)
   registerIpc()
   setUpBrowser(() => main)
   createMain()
