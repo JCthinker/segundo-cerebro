@@ -77,7 +77,9 @@ function loadOpen(): Set<string> {
 
 export function Notes({ ai }: { ai: AiStatus | null }) {
   const { param, go } = useNav();
-  const { data: notes = [] } = useData<Note[]>("notes.list", [], ["notes"]);
+  const { data: allNotes } = useData<Note[]>("notes.list", [], ["notes"]);
+  // Las notas de voz tienen su propia sección: no salen en la lista de notas.
+  const notes = useMemo(() => (allNotes ?? []).filter((n) => n.kind !== "voz"), [allNotes]);
   const [q, setQ] = useState("");
   const { data: hits } = useData<
     { id: string; title: string; snippet: string }[]

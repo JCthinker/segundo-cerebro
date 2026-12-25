@@ -1,5 +1,6 @@
 import Database from 'better-sqlite3'
 import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import type {
   ActionRun,
   Brief,
@@ -17,6 +18,8 @@ import { addDays, defaultDueDate, toDay } from '@shared/dates'
 import { textForAi } from '@shared/mentions'
 import { toolFromRef } from '@shared/dedupe'
 import { cleanNoteText, type ItemNote } from '@shared/item-notes'
+import { textToDoc } from '@shared/plain-doc'
+import type { VoiceOrigin } from '@shared/voice-notes'
 import { decrypt, encrypt } from './secrets'
 import type { UsageEntry } from '@shared/usage-log'
 
@@ -69,6 +72,12 @@ export function openDb(file: string): void {
   db.exec(SCHEMA)
   // Notas dentro de notas: columna añadida después; se crea si falta.
   const noteCols = db.prepare('PRAGMA table_info(notes)').all() as { name: string }[]
+  // Notas de voz: antes de añadir la marca, una copia de seguridad de todo, por si acaso.
+  if (!noteCols.some((c) => c.name === 'kind')) {
+    backupOnce(file, 'antes-notas-de-voz')
+    db.exec("ALTER TABLE notes ADD COLUMN kind TEXT NOT NULL DEFAULT 'normal'")
+    db.exec('ALTER TABLE notes ADD COLUMN origin TEXT')
+  }
   if (!noteCols.some((c) => c.name === 'parent_id')) db.exec('ALTER TABLE notes ADD COLUMN parent_id TEXT')
   // Notas que la IA no puede leer; las de antes siguen siendo legibles.
   if (!noteCols.some((c) => c.name === 'ai_readable')) db.exec('ALTER TABLE notes ADD COLUMN ai_readable INTEGER NOT NULL DEFAULT 1')
@@ -108,6 +117,15 @@ export function openDb(file: string): void {
 
 const now = () => new Date().toISOString()
 
+/** Copia completa de la base de datos al lado de la original (`cerebro.<motivo>.db`), si aún no existe. */
+function backupOnce(file: string, reason: string): void {
+  const hasData = (db.prepare('SELECT COUNT(*) AS n FROM notes').get() as { n: number }).n > 0
+  if (!hasData || file === ':memory:') return
+  const target = file.replace(/\.db$/, '') + `.${reason}.db`
+  if (existsSync(target)) return
+  db.prepare('VACUUM INTO ?').run(target)
+}
+
 // ---------- consumo de Claude ----------
 export function addUsage(e: UsageEntry): void {
   db.prepare('INSERT INTO ai_usage(at, task, model, input, output, cache_read, cache_write, cost) VALUES(?, ?, ?, ?, ?, ?, ?, ?)').run(
@@ -134,12 +152,14 @@ export function setSetting(key: string, value: string | null): void {
 }
 
 // ---------- notes ----------
-type NoteRow = { id: string; parent_id: string | null; title: string; content_json: string; plain: string; created_at: string; updated_at: string; ai_readable: number; pinned?: number; position?: number | null }
+type NoteRow = { id: string; parent_id: string | null; title: string; content_json: string; plain: string; created_at: string; updated_at: string; ai_readable: number; pinned?: number; position?: number | null; kind?: string; origin?: string | null }
 const toNote = (r: NoteRow): Note => ({
   parentId: r.parent_id ?? null,
   aiReadable: !!r.ai_readable,
   pinned: !!r.pinned,
   position: r.position ?? null,
+  kind: r.kind === 'voz' ? 'voz' : 'normal',
+  origin: (r.origin as Note['origin']) ?? null,
   id: r.id, title: r.title, contentJson: r.content_json, plain: r.plain, createdAt: r.created_at, updatedAt: r.updated_at
 })
 
@@ -164,6 +184,29 @@ export function saveNote(id: string, title: string, contentJson: string, plain: 
   db.prepare('INSERT INTO notes_fts(note_id, title, plain) VALUES(?, ?, ?)').run(id, title, plain)
   return getNote(id)!
 }
+/** Notas de voz, las más recientes primero. */
+export function listVoiceNotes(): Note[] {
+  return (db.prepare("SELECT * FROM notes WHERE kind = 'voz' ORDER BY created_at DESC").all() as NoteRow[]).map(toNote)
+}
+/** Guarda una nota de voz nueva. El título se pone solo, con la fecha. */
+export function createVoiceNote(text: string, title: string, aiReadable: boolean, origin: VoiceOrigin = 'escritorio'): Note {
+  const id = randomUUID()
+  const t = now()
+  db.transaction(() => {
+    db.prepare(
+      "INSERT INTO notes(id, parent_id, title, content_json, plain, created_at, updated_at, ai_readable, kind, origin) VALUES(?, NULL, ?, ?, ?, ?, ?, ?, 'voz', ?)"
+    ).run(id, title, textToDoc(text), text, t, t, aiReadable ? 1 : 0, origin)
+    db.prepare('INSERT INTO notes_fts(note_id, title, plain) VALUES(?, ?, ?)').run(id, title, text)
+  })()
+  return getNote(id)!
+}
+/** Cambia el texto de una nota de voz. No toca la fecha de creación ni el título. */
+export function updateVoiceNote(id: string, text: string): Note | null {
+  const n = getNote(id)
+  if (!n || n.kind !== 'voz') return null
+  return saveNote(id, n.title, textToDoc(text), text)
+}
+
 /** Ids de todas las notas que cuelgan de esta (hijas, nietas…), sin incluirla. */
 export function noteDescendants(id: string): string[] {
   const rows = db

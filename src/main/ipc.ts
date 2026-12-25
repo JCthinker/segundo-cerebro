@@ -30,6 +30,8 @@ import { answerApproval, pendingForRun } from './agent/permissions-gate'
 import { appendToSection, suggestRules } from './agent/suggest-rules'
 import { capture, connectorEventsSourceId, importFile, importTranscript, isCalendarConnector, syncConnectorCalendars, syncIcs, syncMcpSource } from './sources'
 import { shortcutLabel } from './shortcut'
+import { cleanVoiceText, parseDraft } from '@shared/voice-notes'
+import { saveVoiceNote, VOICE_DRAFT } from './voice'
 import { checkForUpdate, installNow, updateStatus } from './updater'
 import { currentFlow, hideCurrentFlow } from './flow-now'
 import { MEETING_LABEL, meetingType, prepFromJira } from '@shared/meetings'
@@ -291,6 +293,39 @@ const api: Record<string, (...args: any[]) => unknown> = {
     return true
   },
   'notes.search': (q: string) => db.searchNotes(q, 20),
+
+  // notas de voz
+  'voice.list': () => db.listVoiceNotes(),
+  /** Guarda lo dictado. Si Claude puede leerla, la lee ya (sin hacer esperar a la ventanita). */
+  'voice.save': (text: string, privada: boolean) => {
+    const n = saveVoiceNote(text, privada)
+    return n
+  },
+  'voice.update': (id: string, text: string) => {
+    const clean = cleanVoiceText(text)
+    if (!clean) throw new Error('La nota no puede quedarse vacía. Si ya no la quieres, bórrala.')
+    const n = db.updateVoiceNote(id, clean)
+    if (!n) throw new Error('Esa nota de voz ya no existe.')
+    noteEdited(id)
+    noteClosed(id)
+    dataChanged('notes')
+    return n
+  },
+  'voice.delete': (id: string) => {
+    if (db.getNote(id)?.kind !== 'voz') return false
+    db.deleteNote(id)
+    dataChanged('notes')
+    return true
+  },
+  'voice.draft.get': () => parseDraft(db.getSetting(VOICE_DRAFT)),
+  'voice.draft.set': (text: string, privada: boolean) => {
+    db.setSetting(VOICE_DRAFT, text.trim() ? JSON.stringify({ text, privada, at: new Date().toISOString() }) : null)
+    return true
+  },
+  'voice.draft.clear': () => {
+    db.setSetting(VOICE_DRAFT, null)
+    return true
+  },
   'meeting.note': (eventId: string) => {
     const e = db.listEvents(dayRange(addDays(toDay(new Date()), -30)).from, dayRange(addDays(toDay(new Date()), 60)).to).find((x) => x.id === eventId)
     if (!e) throw new Error('No encuentro esa reunión en tu calendario.')

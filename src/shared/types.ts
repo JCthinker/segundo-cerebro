@@ -1,3 +1,4 @@
+import type { NoteKind, VoiceOrigin } from './voice-notes'
 export type ItemKind = 'promise' | 'deadline' | 'task' | 'decision'
 export type ItemStatus = 'proposed' | 'active' | 'done' | 'dismissed' | 'renegotiated'
 /** Producto: tiene que ver con Jira (ROAD, FP). JC: cosas tuyas. */
@@ -45,6 +46,10 @@ export interface Note {
   plain: string
   createdAt: string
   updatedAt: string
+  /** «voz»: dictada desde la ventanita de notas de voz; sale en su propia sección, no en la lista de notas. */
+  kind: NoteKind
+  /** Desde dónde se guardó una nota de voz (null en las normales). */
+  origin: VoiceOrigin | null
 }
 
 export interface CalendarEvent {
