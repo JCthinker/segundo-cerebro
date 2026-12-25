@@ -6,6 +6,7 @@ import { currentFlow, hideCurrentFlow } from './flow-now'
 import { itemPatchFromClaude } from '../shared/item-status'
 import { KIND_LABEL, type Item, type ItemStatus } from '../shared/types'
 import { findSameOpen, KIND_CHOICES, newItemFromClaude } from '../shared/claude-desktop'
+import { filterVoiceNotes } from '../shared/voice-notes'
 
 /** Puerto fijo para que Claude sepa dónde encontrar la app. En pruebas se puede cambiar con CEREBRO_MCP_PORT. */
 export const CLAUDE_LINK_PORT = Number(process.env.CEREBRO_MCP_PORT) || 47821
@@ -163,6 +164,48 @@ function tools(): RpcTool[] {
       }
     },
     {
+      name: 'buscar_notas_voz',
+      description:
+        'Busca en las notas de voz (lo que el usuario dicta desde la ventanita de Segundo Cerebro). Filtra por texto (sin mirar mayúsculas ni tildes) y por días, todo opcional. Devuelve las más recientes primero. Las notas privadas no salen.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          texto: { type: 'string', description: 'Palabras que tiene que tener la nota (todas).' },
+          desde: { type: 'string', description: 'Día inicial, AAAA-MM-DD (incluido).' },
+          hasta: { type: 'string', description: 'Día final, AAAA-MM-DD (incluido).' },
+          limite: { type: 'number', description: 'Cuántas devolver como mucho. Por defecto 20, máximo 100.' }
+        }
+      },
+      run: (a) => {
+        const day = (v: unknown, name: string) => {
+          if (v === undefined || v === null || v === '') return undefined
+          if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error(`«${name}» tiene que ser un día AAAA-MM-DD`)
+          return v
+        }
+        const found = filterVoiceNotes(
+          db.listVoiceNotes().filter((n) => n.aiReadable),
+          {
+            texto: typeof a.texto === 'string' ? a.texto : undefined,
+            desde: day(a.desde, 'desde'),
+            hasta: day(a.hasta, 'hasta'),
+            limite: typeof a.limite === 'number' ? a.limite : undefined
+          }
+        )
+        return found.map((n) => ({ id: n.id, creada_en: n.createdAt, texto: n.plain.length > 300 ? `${n.plain.slice(0, 300)}…` : n.plain }))
+      }
+    },
+    {
+      name: 'ver_nota_voz',
+      description: 'Muestra una nota de voz completa por su id.',
+      inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+      run: (a) => {
+        const n = db.getNote(String(a.id))
+        if (!n || n.kind !== 'voz') throw new Error('No existe esa nota de voz')
+        if (!n.aiReadable) throw new Error('Es una nota privada: el usuario no deja que Claude la lea.')
+        return { id: n.id, tipo: 'voz', origen: n.origin, creada_en: n.createdAt, actualizada_en: n.updatedAt, texto: n.plain }
+      }
+    },
+    {
       name: 'borrar_tarea',
       description: 'Borra una tarea de la app para siempre (con sus notas). Confirma antes con el usuario cuál es.',
       inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
@@ -177,7 +220,7 @@ function tools(): RpcTool[] {
   ]
 }
 
-/** Mientras la app está abierta, Claude puede consultar, crear, anotar, aceptar, descartar y borrar tareas en http://127.0.0.1:47821/mcp. */
+/** Mientras la app está abierta, Claude puede consultar, crear, anotar, aceptar, descartar y borrar tareas, y leer notas de voz, en http://127.0.0.1:47821/mcp. */
 export function startClaudeLink(): void {
   const port = CLAUDE_LINK_PORT
   const server = createServer((req, res) => {
