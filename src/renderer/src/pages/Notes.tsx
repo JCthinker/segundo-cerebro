@@ -26,6 +26,8 @@ import {
 } from "../components/ui";
 import { useNav } from "../nav";
 import { Workflow, WORKFLOW_NOTE_ID } from "./Workflow";
+import { VoiceNotes } from "../components/VoiceNotes";
+import { VOICE_NOTES_ID } from "@shared/voice-notes";
 
 /** Agrupa las notas por la nota en la que están metidas. Las de primer nivel van con la clave ''. */
 function childrenMap(
@@ -86,6 +88,11 @@ export function Notes({ ai }: { ai: AiStatus | null }) {
   >("notes.search", [q], []);
   const selected =
     param ?? notes.find((n) => !n.parentId)?.id ?? notes[0]?.id ?? null;
+  // «Notas de voz», o una nota de voz concreta (desde «Ver la nota» o el buscador).
+  const voiceCount = (allNotes ?? []).length - notes.length;
+  const voiceHighlight =
+    selected && selected !== VOICE_NOTES_ID && (allNotes ?? []).find((n) => n.id === selected)?.kind === "voz" ? selected : null;
+  const inVoice = selected === VOICE_NOTES_ID || !!voiceHighlight;
   const [sort, setSortState] = useState<NoteSort>(loadSort);
   const setSort = (v: NoteSort) => {
     setSortState(v);
@@ -365,6 +372,17 @@ export function Notes({ ai }: { ai: AiStatus | null }) {
                 <Icon name="route" className="h-3.5 w-3.5 text-clay" />
                 <span className="truncate text-[13px] font-medium">Mi flujo</span>
               </button>
+              <button
+                onClick={() => go("notes", VOICE_NOTES_ID)}
+                className={`mb-0.5 flex w-full items-center gap-1.5 rounded-lg py-1.5 pr-2 pl-1.5 text-left ${
+                  inVoice ? "bg-selected" : "hover:bg-hover"
+                }`}
+                title="Lo que dictas desde la ventanita de notas de voz"
+              >
+                <Icon name="mic" className="h-3.5 w-3.5 text-clay" />
+                <span className="truncate text-[13px] font-medium">Notas de voz</span>
+                {voiceCount ? <span className="ml-auto text-[12px] text-faint">{voiceCount}</span> : null}
+              </button>
               {roots.map((n) => row(n, 0))}
               {!roots.length ? (
                 <p className="px-2 py-4 text-[12.5px] text-faint">
@@ -384,6 +402,8 @@ export function Notes({ ai }: { ai: AiStatus | null }) {
       <section className="min-w-0 flex-1 overflow-y-auto">
         {selected === WORKFLOW_NOTE_ID ? (
           <Workflow ai={ai} />
+        ) : inVoice ? (
+          <VoiceNotes highlight={voiceHighlight} />
         ) : selected ? (
           <NoteView
             key={selected}
