@@ -1,4 +1,5 @@
 import { textToDoc } from '@shared/plain-doc'
+import { voiceNoteTitle } from '@shared/voice-notes'
 import { writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -76,6 +77,23 @@ ROAD-12 (alta de comercios): falta la propuesta visual; la llevamos al siguiente
 Pablo duda de la estimación de FP-210, hay que revisarla con él.`
   db.saveNote(n1.id, n1.title, toDoc(n1Text), n1Text)
   db.markNoteExtracted(n1.id)
+
+  // Notas de voz de ejemplo, de hoy y de días anteriores.
+  const voice = (text: string, dayOffset: number, h: number, m: number, privada = false) => {
+    const at = new Date(at_(dayOffset, h, m))
+    const v = db.createVoiceNote(text, voiceNoteTitle(at), !privada, 'escritorio', at.toISOString())
+    db.markNoteExtracted(v.id)
+  }
+  const at_ = (dayOffset: number, h: number, m: number) => {
+    const d = new Date()
+    d.setDate(d.getDate() + dayOffset)
+    d.setHours(h, m, 0, 0)
+    return d.toISOString()
+  }
+  voice('Idea para la reunión con Marta: proponer que el alta de comercios se haga en dos pasos.', 0, 9, 12)
+  voice('Recordar pedirle a Pablo los números del piloto antes del viernes.', 0, 11, 40)
+  voice('Para la retro: el despliegue del martes salió bien pero tardamos mucho en avisar a soporte.\n\nProbar a mandar el aviso automático desde Jira la próxima vez. Y preguntar a Lucía si soporte prefiere un canal propio o seguir con el general, porque ahora se pierden los mensajes entre tanto ruido.', -1, 17, 5)
+  voice('Regalo para mamá: mirar la librería de la plaza.', -3, 20, 30, true)
 
   const task = (p: Parameters<typeof db.createItem>[0], createdDaysAgo = 1) => {
     const i = db.createItem(p)

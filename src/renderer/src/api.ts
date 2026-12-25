@@ -4,6 +4,7 @@ interface Bridge {
   call(method: string, ...args: unknown[]): Promise<unknown>
   on(event: string, cb: (payload: unknown) => void): () => void
   closeCapture(): void
+  closeVoice(): void
   pathForFile(file: File): string
 }
 

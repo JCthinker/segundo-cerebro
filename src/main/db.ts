@@ -189,9 +189,9 @@ export function listVoiceNotes(): Note[] {
   return (db.prepare("SELECT * FROM notes WHERE kind = 'voz' ORDER BY created_at DESC").all() as NoteRow[]).map(toNote)
 }
 /** Guarda una nota de voz nueva. El título se pone solo, con la fecha. */
-export function createVoiceNote(text: string, title: string, aiReadable: boolean, origin: VoiceOrigin = 'escritorio'): Note {
+export function createVoiceNote(text: string, title: string, aiReadable: boolean, origin: VoiceOrigin = 'escritorio', at = now()): Note {
   const id = randomUUID()
-  const t = now()
+  const t = at
   db.transaction(() => {
     db.prepare(
       "INSERT INTO notes(id, parent_id, title, content_json, plain, created_at, updated_at, ai_readable, kind, origin) VALUES(?, NULL, ?, ?, ?, ?, ?, ?, 'voz', ?)"

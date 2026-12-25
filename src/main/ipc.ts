@@ -32,6 +32,7 @@ import { capture, connectorEventsSourceId, importFile, importTranscript, isCalen
 import { shortcutLabel } from './shortcut'
 import { cleanVoiceText, parseDraft } from '@shared/voice-notes'
 import { saveVoiceNote, VOICE_DRAFT } from './voice'
+import { savedShortcut, setVoiceShortcut, voiceShortcut } from './voice-window'
 import { checkForUpdate, installNow, updateStatus } from './updater'
 import { currentFlow, hideCurrentFlow } from './flow-now'
 import { MEETING_LABEL, meetingType, prepFromJira } from '@shared/meetings'
@@ -101,7 +102,7 @@ function meetingInfo(events: CalendarEvent[]): Record<string, MeetingInfo> {
 
 const api: Record<string, (...args: any[]) => unknown> = {
   // ajustes e IA
-  'settings.get': () => ({ ...getSettings(), shortcut: shortcutLabel() }),
+  'settings.get': () => ({ ...getSettings(), shortcut: shortcutLabel(), voiceShortcut: voiceShortcut(), voiceShortcutSaved: savedShortcut() }),
   'settings.update': (patch) => {
     const s = updateSettings(patch)
     setKeepAwake(s.keepAwake)
@@ -316,6 +317,12 @@ const api: Record<string, (...args: any[]) => unknown> = {
     db.deleteNote(id)
     dataChanged('notes')
     return true
+  },
+  /** Cambia el atajo de notas de voz ('' lo desactiva). Si no se puede, se queda el de antes. */
+  'voice.shortcut.set': (acc: string) => {
+    const r = setVoiceShortcut(acc)
+    dataChanged('settings')
+    return r
   },
   'voice.draft.get': () => parseDraft(db.getSetting(VOICE_DRAFT)),
   'voice.draft.set': (text: string, privada: boolean) => {

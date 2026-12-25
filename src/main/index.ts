@@ -11,6 +11,7 @@ import { readPendingNotes } from './note-extract'
 import { enabledConnectorNames } from './agent/connectors'
 import { agentEnv } from './agent/client'
 import { registerCaptureShortcut } from './shortcut'
+import { hideVoiceWindow, isVoiceWindow, setUpVoiceWindow, voiceShortcutPressed } from './voice-window'
 import { startUpdater } from './updater'
 import { startClaudeLink } from './claude-link'
 import { connectClaudeDesktop } from './claude-desktop'
@@ -117,6 +118,9 @@ app.whenReady().then(() => {
   setUpBrowser(() => main)
   createMain()
   registerCaptureShortcut(toggleCapture)
+  setUpVoiceWindow(load, webPreferences)
+  // Solo para probar: abre la ventanita de notas de voz al arrancar, sin pulsar el atajo.
+  if (demo && process.env.CEREBRO_VOZ_ABRIR) setTimeout(voiceShortcutPressed, 2500)
   if (!demo) startScheduler()
   readPendingNotes()
   startUpdater()
@@ -132,7 +136,7 @@ app.whenReady().then(() => {
   }, 3000)
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().filter((w) => w !== captureWin).length === 0) createMain()
+    if (BrowserWindow.getAllWindows().filter((w) => w !== captureWin && !isVoiceWindow(w)).length === 0) createMain()
   })
 })
 
@@ -144,3 +148,5 @@ app.on('window-all-closed', () => {
 
 // La ventana de captura pide cerrarse a sí misma.
 ipcMain.on('capture-close', () => captureWin?.hide())
+// La ventanita de notas de voz, igual.
+ipcMain.on('voice-close', () => hideVoiceWindow())

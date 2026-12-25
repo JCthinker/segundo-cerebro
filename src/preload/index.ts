@@ -18,6 +18,9 @@ contextBridge.exposeInMainWorld('cerebro', {
   closeCapture(): void {
     ipcRenderer.send('capture-close')
   },
+  closeVoice(): void {
+    ipcRenderer.send('voice-close')
+  },
   /** Dónde está en tu Mac un archivo arrastrado o pegado ('' si no viene de un archivo, p. ej. una captura). */
   pathForFile(file: File): string {
     try {
