@@ -165,3 +165,16 @@ export function setVoiceShortcut(acc: string, save = true): { ok: true; shortcut
   if (save) db.setSetting(KEY, acc)
   return { ok: true, shortcut: acc }
 }
+
+/** Mientras eliges un atajo nuevo en Ajustes, el actual no abre la ventanita. */
+export function pauseVoiceShortcut(on: boolean): void {
+  if (!registered) return
+  if (on) globalShortcut.unregister(registered)
+  else if (!globalShortcut.isRegistered(registered)) {
+    try {
+      globalShortcut.register(registered, voiceShortcutPressed)
+    } catch {
+      // se queda sin atajo hasta reiniciar o elegir otro
+    }
+  }
+}

@@ -6,10 +6,11 @@ import { MAIN_MODELS, MODEL_OPTIONS, OTHER_MODELS } from '@shared/models'
 import { accountLabel, MAIN_ACCOUNT, type ClaudeAccount } from '@shared/accounts'
 import { call, useAction, useData } from '../api'
 import { useUpdateStatus } from '../components/UpdateBanner'
+import { DEFAULT_VOICE_SHORTCUT, shortcutFromKey, shortcutSymbols } from '@shared/voice-notes'
 import { Button, Card, ErrorNote, Field, Icon, inputBase, inputCls, PageHeader, SectionLabel } from '../components/ui'
 
 export function Settings({ ai, onAi }: { ai: AiStatus | null; onAi: (s: AiStatus) => void }) {
-  const { data: s, reload } = useData<S & { shortcut: string | null }>('settings.get', [], ['settings'])
+  const { data: s, reload } = useData<S & { shortcut: string | null; voiceShortcut: string | null; voiceShortcutSaved: string }>('settings.get', [], ['settings'])
   const { data: agy, reload: reloadAgy } = useData<AntigravityStatus>('antigravity.status', [], ['settings'])
   const [apiKey, setApiKey] = useState('')
 
@@ -150,6 +151,15 @@ export function Settings({ ai, onAi }: { ai: AiStatus | null; onAi: (s: AiStatus
           )}
           {upd?.detail ? <span className={upd.state === 'error' ? 'text-danger' : 'text-muted'}>{upd.detail}</span> : null}
         </div>
+      </Card>
+
+      <SectionLabel>Notas de voz</SectionLabel>
+      <Card className="space-y-3 p-4 text-[13px]">
+        <VoiceShortcut current={s.voiceShortcut} saved={s.voiceShortcutSaved} onChange={reload} />
+        <p className="text-[12.5px] text-muted">
+          Abre una ventanita desde cualquier app para dictar con la tecla de dictado de Claude (o escribir). Enter guarda la nota en Notas → Notas de voz.
+          Si tu ratón tiene un botón libre, asígnale esta misma combinación en el programa del ratón.
+        </p>
       </Card>
 
       <SectionLabel>Otros</SectionLabel>
@@ -308,5 +318,70 @@ function UsageLog() {
         Actualizar
       </Button>
     </Card>
+  )
+}
+
+/** «Atajo de notas de voz»: se hace clic, se pulsa la combinación y queda guardada al momento. */
+function VoiceShortcut({ current, saved, onChange }: { current: string | null; saved: string; onChange: () => void }) {
+  const [recording, setRecording] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const set = async (acc: string) => {
+    const r = await call<{ ok: boolean; error?: string }>('voice.shortcut.set', acc)
+    setError(r.ok ? null : (r.error ?? 'No se ha podido cambiar el atajo.'))
+    onChange()
+  }
+  const record = (on: boolean) => {
+    setRecording(on)
+    void call('voice.shortcut.pause', on)
+  }
+
+  const label = recording
+    ? 'Pulsa la combinación…'
+    : current
+      ? shortcutSymbols(current)
+      : saved
+        ? 'No funciona: elige otro'
+        : 'Desactivado'
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium">Atajo de notas de voz</span>
+        <button
+          className={`min-w-40 rounded-lg border px-3 py-1.5 text-center font-mono text-[13px] outline-none ${
+            recording ? 'border-clay bg-clay/10 text-ink' : 'border-line-strong bg-raised hover:bg-hover'
+          } ${!current && !recording ? 'text-faint' : ''}`}
+          title="Haz clic y pulsa la combinación que quieras"
+          onClick={() => record(!recording)}
+          onBlur={() => recording && record(false)}
+          onKeyDown={(e) => {
+            if (!recording) return
+            e.preventDefault()
+            if (e.key === 'Escape') return record(false)
+            const acc = shortcutFromKey(e)
+            if (!acc) {
+              if (!['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) setError('Usa al menos Ctrl, Opción o Cmd junto con una tecla.')
+              return
+            }
+            record(false)
+            void set(acc)
+          }}
+        >
+          {label}
+        </button>
+        {current !== DEFAULT_VOICE_SHORTCUT ? (
+          <Button size="sm" variant="ghost" onClick={() => void set(DEFAULT_VOICE_SHORTCUT)}>
+            Volver a {shortcutSymbols(DEFAULT_VOICE_SHORTCUT)}
+          </Button>
+        ) : null}
+        {current ? (
+          <Button size="sm" variant="ghost" onClick={() => void set('')}>
+            Desactivar
+          </Button>
+        ) : null}
+      </div>
+      {error ? <p className="text-[12.5px] text-danger">{error}</p> : null}
+    </div>
   )
 }

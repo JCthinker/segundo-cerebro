@@ -32,7 +32,7 @@ import { capture, connectorEventsSourceId, importFile, importTranscript, isCalen
 import { shortcutLabel } from './shortcut'
 import { cleanVoiceText, parseDraft } from '@shared/voice-notes'
 import { saveVoiceNote, VOICE_DRAFT } from './voice'
-import { savedShortcut, setVoiceShortcut, voiceShortcut } from './voice-window'
+import { pauseVoiceShortcut, savedShortcut, setVoiceShortcut, voiceShortcut } from './voice-window'
 import { checkForUpdate, installNow, updateStatus } from './updater'
 import { currentFlow, hideCurrentFlow } from './flow-now'
 import { MEETING_LABEL, meetingType, prepFromJira } from '@shared/meetings'
@@ -323,6 +323,10 @@ const api: Record<string, (...args: any[]) => unknown> = {
     const r = setVoiceShortcut(acc)
     dataChanged('settings')
     return r
+  },
+  'voice.shortcut.pause': (on: boolean) => {
+    pauseVoiceShortcut(on)
+    return true
   },
   'voice.draft.get': () => parseDraft(db.getSetting(VOICE_DRAFT)),
   'voice.draft.set': (text: string, privada: boolean) => {
