@@ -11,21 +11,16 @@ import { Onboarding } from './Onboarding'
 import { Dashboard } from './pages/Dashboard'
 import { Notes } from './pages/Notes'
 import { History } from './pages/History'
-import { Backlog } from './pages/Backlog'
 import { WORKFLOW_NOTE_ID } from './pages/Workflow'
 import { UsageMeter } from './components/UsageMeter'
 import { Sources } from './pages/Sources'
 import { InitiativeSheet } from './components/InitiativeSheet'
 import { setScreenPage } from './screen'
-import { Browser } from './pages/Browser'
-import { setBrowserOpener } from './browser-open'
 
 const SCREEN_LABEL: Record<string, string> = {
   today: 'Dashboard (Hoy)',
-  backlog: 'Backlog',
   notes: 'Notas',
-  history: 'Historial',
-  browser: 'Navegador',
+  history: 'Ajustes · Historial',
   settings: 'Ajustes',
   sources: 'Ajustes · Entradas'
 }
@@ -33,16 +28,14 @@ import { Settings } from './pages/Settings'
 
 const NAV: { page: Page; label: string; icon: Parameters<typeof Icon>[0]['name'] }[] = [
   { page: 'today', label: 'Dashboard', icon: 'sun' },
-  { page: 'backlog', label: 'Backlog', icon: 'route' },
-  { page: 'notes', label: 'Notas', icon: 'notes' },
-  { page: 'history', label: 'Historial', icon: 'history' },
-  { page: 'browser', label: 'Navegador', icon: 'search' }
+  { page: 'notes', label: 'Notas', icon: 'notes' }
 ]
 
-/** Ajustes agrupa lo que se configura una vez: Claude, de dónde sale el contexto y tus reglas. */
+/** Ajustes agrupa lo que se configura una vez (Claude, de dónde sale el contexto) y el historial. */
 const SETTINGS_TABS: { page: Page; label: string }[] = [
   { page: 'settings', label: 'General' },
-  { page: 'sources', label: 'Entradas' }
+  { page: 'sources', label: 'Entradas' },
+  { page: 'history', label: 'Historial' }
 ]
 const isSettings = (p: Page) => SETTINGS_TABS.some((t) => t.page === p)
 
@@ -122,27 +115,6 @@ export function App() {
     setPage(p)
     setParam(prm ?? null)
   }, [])
-
-  // El navegador se monta la primera vez que se abre y luego sigue vivo, con sus pestañas.
-  const [browserUsed, setBrowserUsed] = useState(false)
-  const [toBrowser, setToBrowser] = useState<{ url: string; key: number } | null>(null)
-  const openWeb = useCallback(
-    (url: string) => {
-      setBrowserUsed(true)
-      setToBrowser({ url, key: Date.now() + Math.random() })
-      go('browser')
-    },
-    [go]
-  )
-  useEffect(() => {
-    setBrowserOpener(openWeb)
-    return () => setBrowserOpener(null)
-  }, [openWeb])
-  useEffect(() => {
-    if (page === 'browser') setBrowserUsed(true)
-  }, [page])
-  // Lo que una web abre en ventana nueva llega como pestaña nueva.
-  useEvent<string>('browser-open', (url) => openWeb(url))
 
   if (!settings) return null
   if (!settings.onboarded) return <Onboarding onDone={reloadSettings} />
@@ -248,15 +220,7 @@ export function App() {
           </button>
         </header>
         <div className="flex min-h-0 flex-1">
-          {browserUsed ? (
-            <main className={page === 'browser' ? 'flex min-w-0 flex-1 flex-col' : 'hidden'}>
-              <UpdateBanner />
-              <div className="min-h-0 flex-1">
-                <Browser active={page === 'browser'} incoming={toBrowser} />
-              </div>
-            </main>
-          ) : null}
-          <main className={page === 'browser' ? 'hidden' : 'min-w-0 flex-1 overflow-y-auto'}>
+          <main className="min-w-0 flex-1 overflow-y-auto">
             <UpdateBanner />
             {back && page === 'notes' ? (
               <div className="flex items-center gap-2 border-b border-line bg-panel px-8 py-2 text-[13px]">
@@ -278,11 +242,9 @@ export function App() {
               className={
                 page === 'notes'
                   ? 'h-full px-8 py-6'
-                  : page === 'backlog'
-                    ? 'px-8 pt-6 pb-6'
-                    : page === 'today'
-                      ? 'mx-auto max-w-5xl px-8 pt-6 pb-6 xl:max-w-7xl 2xl:max-w-[1600px]'
-                      : 'mx-auto max-w-5xl px-8 pt-6 pb-6'
+                  : page === 'today'
+                    ? 'mx-auto max-w-5xl px-8 pt-6 pb-6 xl:max-w-7xl 2xl:max-w-[1600px]'
+                    : 'mx-auto max-w-5xl px-8 pt-6 pb-6'
               }
             >
               {isSettings(page) ? (
@@ -299,7 +261,6 @@ export function App() {
                 </div>
               ) : null}
               {page === 'today' && <Dashboard ai={ai} />}
-              {page === 'backlog' && <Backlog />}
               {page === 'notes' && <Notes ai={ai} />}
               {page === 'history' && <History />}
               {page === 'sources' && <Sources ai={ai} />}

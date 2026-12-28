@@ -48,7 +48,7 @@ function useNoteTitle(id: string | null): string | null | undefined {
 
 /**
  * De dónde sale la tarea, con un enlace para abrir el original:
- * la nota dentro de la app, o la web (Slack, Gmail, Jira…) en el navegador.
+ * la nota dentro de la app, o la web (Slack, Gmail, Jira…) en tu navegador.
  * `brief`: solo el enlace, sin la frase (para las filas del dashboard).
  */
 export function SourceLine({ item, full, brief }: { item: Item; full?: boolean; brief?: boolean }) {
