@@ -224,6 +224,8 @@ export interface TodayView {
   meetings: Record<string, MeetingInfo>
   /** Correcciones tuyas que Claude aún no ha propuesto convertir en reglas de Mi flujo. */
   lessonsNew: number
+  /** El orden en que has colocado a mano las tareas y avisos (claves; los avisos, con «flow:» delante). */
+  order: string[]
 }
 
 export interface MeetingInfo {

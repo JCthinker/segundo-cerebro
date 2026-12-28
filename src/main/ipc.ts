@@ -79,7 +79,18 @@ function todayView(): TodayView {
     flow: currentFlow(),
     weeklyAnswered: !!brief && db.getSetting('weekly.answered') === brief.generatedAt,
     meetings: meetingInfo(events),
-    lessonsNew: lessonsSinceSuggest()
+    lessonsNew: lessonsSinceSuggest(),
+    order: dashboardOrder()
+  }
+}
+
+/** El orden a mano del dashboard. Si lo guardado está roto, como si no hubiera. */
+function dashboardOrder(): string[] {
+  try {
+    const v = JSON.parse(db.getSetting('dashboard.order') ?? '[]') as unknown
+    return Array.isArray(v) ? v.filter((k): k is string => typeof k === 'string') : []
+  } catch {
+    return []
   }
 }
 
@@ -179,6 +190,11 @@ const api: Record<string, (...args: any[]) => unknown> = {
 
   // hoy
   'today.get': () => todayView(),
+  'today.setOrder': (keys: string[]) => {
+    db.setSetting('dashboard.order', JSON.stringify(keys.filter((k) => typeof k === 'string').slice(0, 1000)))
+    dataChanged('items')
+    return true
+  },
   'brief.check': (eventId: string, text: string, on: boolean) => {
     const b = db.getBrief(toDay(new Date()))
     if (b) db.saveBrief(toggleCheck(b, eventId, text, on))

@@ -1,9 +1,10 @@
-import { useState } from 'react'
-import type { AiStatus, Brief, CalendarEvent, FlowItem, ItemTag, MeetingInfo, ScoredItem, TodayView } from '@shared/types'
-import { formatDayLong, parseDay, toDay } from '@shared/dates'
+import { useEffect, useState } from 'react'
+import type { AiStatus, Brief, CalendarEvent, FlowItem, Item, ItemTag, MeetingInfo, ScoredItem, TodayView } from '@shared/types'
+import { addDays, formatDayLong, parseDay, toDay } from '@shared/dates'
 import { isDone, planDays, todayIds, type DayPlan, type PlanEntry } from '@shared/plan'
 import { placeByMeeting } from '@shared/meetings'
 import { itemTag, TAG_LABEL } from '@shared/tags'
+import { applyOrder, flowOrderKey, moveInOrder, moveToDay } from '@shared/manual-order'
 import { call, useAction, useData } from '../api'
 import { CheckButton, ItemRow, RowActions, TagLabel } from '../components/ItemRow'
 import { Button, Card, ErrorNote, Icon } from '../components/ui'
@@ -15,12 +16,28 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 type Filter = 'all' | ItemTag
 
+/** Una fila de la lista de tareas: una tarea tuya o un aviso del flujo de producto. */
+type Row = { key: string; e?: PlanEntry; f?: FlowItem }
+type Place = 'before' | 'after'
+const placeFor = (ev: React.DragEvent<HTMLElement>): Place => {
+  const r = ev.currentTarget.getBoundingClientRect()
+  return ev.clientY - r.top < r.height / 2 ? 'before' : 'after'
+}
+
 export function Dashboard({ ai }: { ai: AiStatus | null }) {
   const { editItem, go } = useNav()
   const { data, error } = useData<TodayView>('today.get', [], ['items', 'events', 'brief', 'workflow', 'news'])
   const gen = useAction((useAI: boolean) => call<Brief>('brief.generate', useAI))
   const [filter, setFilter] = useState<Filter>('all')
   const [view, setView] = useState<'tasks' | 'calendar'>('tasks')
+  // Orden a mano: se ve al momento al soltar, mientras se guarda.
+  const [localOrder, setLocalOrder] = useState<string[] | null>(null)
+  useEffect(() => setLocalOrder(null), [data?.order])
+  // Lo que arrastras: una tarea se puede llevar a otro día (cambia su fecha); un aviso, solo dentro de Hoy.
+  const [drag, setDrag] = useState<{ key: string; group: string; item: Item | null } | null>(null)
+  const [dropOn, setDropOn] = useState<{ key: string; place: Place } | null>(null)
+  // Mientras arrastras una tarea salen también los días vacíos, para poder soltarla ahí.
+  const [showEmpty, setShowEmpty] = useState(false)
 
   if (error) return <ErrorNote>{error}</ErrorNote>
   if (!data) return null
@@ -51,18 +68,44 @@ export function Dashboard({ ai }: { ai: AiStatus | null }) {
   const briefTop = (brief?.top ?? []).filter((t) => byId.has(t.itemId) && forToday.has(t.itemId) && !inMeeting.has(t.itemId))
   const topIds = new Set(briefTop.slice(0, 3).map((t) => t.itemId))
   const whyTop = new Map(briefTop.map((t) => [t.itemId, t.why]))
-  const keep = (s: ScoredItem) => !inMeeting.has(s.item.id) && (filter === 'all' || itemTag(s.item) === filter)
-  const visible = (list: PlanEntry[]) => list.filter((e) => keep(e.s))
-  const todayEntries = visible(today.entries).sort((a, b) => Number(topIds.has(b.s.item.id)) - Number(topIds.has(a.s.item.id)))
-  const flow = filter === 'jc' ? [] : data.flow
+  const outOfMeetings = (list: PlanEntry[]) => list.filter((e) => !inMeeting.has(e.s.item.id))
+  const rowsOf = (list: PlanEntry[]): Row[] => outOfMeetings(list).map((e) => ({ key: e.s.item.id, e }))
+  const todayEntries = outOfMeetings(today.entries).sort((a, b) => Number(topIds.has(b.s.item.id)) - Number(topIds.has(a.s.item.id)))
 
-  const groups: { label: string; danger?: boolean; entries: PlanEntry[]; flow?: FlowItem[] }[] = [
-    { label: 'Atrasado', danger: true, entries: visible(plan.overdue) },
-    { label: 'Hoy', entries: todayEntries, flow },
-    ...next.map((d, i) => ({ label: i === 0 ? 'Mañana' : weekday(d.day), entries: visible(d.entries) })),
-    { label: 'Más adelante', entries: visible(plan.later) },
-    { label: 'Sin fecha', entries: plan.undated.filter(keep).map((s) => ({ s, note: null })) }
-  ]
+  // Cada bloque, en el orden en que lo has dejado arrastrando (lo nuevo entra al final del bloque).
+  const order = localOrder ?? data.order
+  // `due`: la fecha que toma una tarea al soltarla en ese bloque (null = sin fecha; sin `due`, ahí no se puede soltar).
+  const groups: { label: string; danger?: boolean; due?: string | null; rows: Row[] }[] = [
+    { label: 'Atrasado', danger: true, rows: rowsOf(plan.overdue) },
+    { label: 'Hoy', due: date, rows: [...data.flow.map((f) => ({ key: flowOrderKey(f.key), f })), ...rowsOf(todayEntries)] },
+    ...next.map((d, i) => ({ label: i === 0 ? 'Mañana' : weekday(d.day), due: d.day, rows: rowsOf(d.entries) })),
+    { label: 'Más adelante', due: addDays(plan.days[plan.days.length - 1].day, 1), rows: rowsOf(plan.later) },
+    { label: 'Sin fecha', due: null, rows: rowsOf(plan.undated.map((s) => ({ s, note: null }))) }
+  ].map((g) => ({ ...g, rows: applyOrder(g.rows, (r) => r.key, order) }))
+  const passes = (r: Row) => (r.f ? filter !== 'jc' : filter === 'all' || itemTag(r.e!.s.item) === filter)
+  const canDrop = (g: { label: string; due?: string | null }) => !!drag && (drag.group === g.label || (!!drag.item && g.due !== undefined))
+  const shownGroups = groups
+    .map((g) => ({ ...g, rows: g.rows.filter(passes) }))
+    .filter((g) => g.rows.length || (showEmpty && canDrop(g)))
+
+  const endDrag = () => {
+    setDrag(null)
+    setDropOn(null)
+    setShowEmpty(false)
+  }
+  // `target` null: soltada en la cabecera del bloque, va la primera (o sola, si el bloque estaba vacío).
+  const dropAt = (g: (typeof groups)[number], target: string | null, place: Place) => {
+    const d = drag
+    endDrag()
+    if (!d || !canDrop(g) || d.key === target) return
+    const first = shownGroups.find((x) => x.label === g.label)?.rows.find((r) => r.key !== d.key)?.key
+    const to = target ?? first
+    const all = groups.flatMap((x) => x.rows.map((r) => r.key))
+    const saved = to ? moveInOrder(all, d.key, to, target ? place : 'before') : [...all.filter((k) => k !== d.key), d.key]
+    setLocalOrder(saved)
+    void call('today.setOrder', saved)
+    if (d.group !== g.label && d.item) void call('items.update', d.item.id, moveToDay(d.item, g.due ?? null))
+  }
   const counts = { all: 0, producto: data.flow.length, jc: 0 }
   for (const e of entries) {
     if (inMeeting.has(e.s.item.id) || isDone(e.s)) continue
@@ -147,22 +190,76 @@ export function Dashboard({ ai }: { ai: AiStatus | null }) {
       {view === 'tasks' ? (
         <div>
           <Card className="px-4">
-            {groups.some((g) => g.entries.length || g.flow?.length) ? (
-              groups
-                .filter((g) => g.entries.length || g.flow?.length)
-                .map((g) => (
-                  <div key={g.label}>
-                    <div className={`border-b border-line pt-3 pb-1 text-[11.5px] font-medium tracking-wide uppercase first-letter:uppercase ${g.danger ? 'text-danger' : 'text-faint'}`}>
-                      {g.label}
-                    </div>
-                    {g.flow?.map((f) => (
-                      <FlowRow key={f.key} f={f} />
-                    ))}
-                    {g.entries.map((e) => (
-                      <ItemRow key={e.s.item.id} scored={e.s} why={whyTop.get(e.s.item.id) ?? e.note ?? undefined} compact />
-                    ))}
+            {shownGroups.length ? (
+              shownGroups.map((g) => (
+                <div key={g.label}>
+                  {/* La cabecera también recibe: soltar aquí la deja la primera del bloque. */}
+                  <div
+                    onDragOver={(ev) => {
+                      if (!canDrop(g)) return
+                      ev.preventDefault()
+                      setDropOn((d) => (d?.key === `head:${g.label}` ? d : { key: `head:${g.label}`, place: 'after' }))
+                    }}
+                    onDragLeave={() => setDropOn((d) => (d?.key === `head:${g.label}` ? null : d))}
+                    onDrop={(ev) => {
+                      ev.preventDefault()
+                      dropAt(g, null, 'before')
+                    }}
+                    className={`relative border-b border-line pt-3 pb-1 text-[11.5px] font-medium tracking-wide uppercase first-letter:uppercase ${g.danger ? 'text-danger' : 'text-faint'}`}
+                  >
+                    {g.label}
+                    {dropOn?.key === `head:${g.label}` ? <div className="pointer-events-none absolute right-0 -bottom-px left-0 z-10 h-0.5 rounded bg-clay" /> : null}
                   </div>
-                ))
+                  {!g.rows.length ? (
+                    <div
+                      onDragOver={(ev) => {
+                        if (!canDrop(g)) return
+                        ev.preventDefault()
+                        setDropOn((d) => (d?.key === `head:${g.label}` ? d : { key: `head:${g.label}`, place: 'after' }))
+                      }}
+                      onDrop={(ev) => {
+                        ev.preventDefault()
+                        dropAt(g, null, 'before')
+                      }}
+                      className="py-3 text-center text-[12.5px] text-faint"
+                    >
+                      {g.due === null ? 'Suelta aquí para quitarle la fecha' : 'Suelta aquí para pasarla a este día'}
+                    </div>
+                  ) : null}
+                  {/* Se arrastran para ordenarlas a tu gusto; una tarea llevada a otro día cambia de fecha. */}
+                  {g.rows.map((r) => (
+                    <div
+                      key={r.key}
+                      draggable
+                      onDragStart={(ev) => {
+                        ev.dataTransfer.effectAllowed = 'move'
+                        const item = r.e && !isDone(r.e.s) ? r.e.s.item : null
+                        setDrag({ key: r.key, group: g.label, item })
+                        // Después de empezar a arrastrar: si la página cambia justo al empezar, el arrastre se corta.
+                        if (item) setTimeout(() => setShowEmpty(true), 0)
+                      }}
+                      onDragEnd={endDrag}
+                      onDragOver={(ev) => {
+                        if (!canDrop(g) || drag?.key === r.key) return
+                        ev.preventDefault()
+                        const place = placeFor(ev)
+                        setDropOn((d) => (d?.key === r.key && d.place === place ? d : { key: r.key, place }))
+                      }}
+                      onDragLeave={() => setDropOn((d) => (d?.key === r.key ? null : d))}
+                      onDrop={(ev) => {
+                        ev.preventDefault()
+                        dropAt(g, r.key, placeFor(ev))
+                      }}
+                      className={`relative border-b border-line last:border-0 ${drag?.key === r.key ? 'opacity-50' : ''}`}
+                    >
+                      {dropOn?.key === r.key ? (
+                        <div className={`pointer-events-none absolute right-0 left-0 z-10 h-0.5 rounded bg-clay ${dropOn.place === 'before' ? '-top-px' : '-bottom-px'}`} />
+                      ) : null}
+                      {r.f ? <FlowRow f={r.f} /> : <ItemRow scored={r.e!.s} why={whyTop.get(r.e!.s.item.id) ?? r.e!.note ?? undefined} compact />}
+                    </div>
+                  ))}
+                </div>
+              ))
             ) : (
               <div className="py-6 text-center text-[13px] text-muted">Nada pendiente.</div>
             )}
