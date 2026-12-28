@@ -189,3 +189,35 @@ describe('tareas que están dentro de la épica', () => {
     expect(linkEpicTasks(snap).initiatives[0].taskKeys).toEqual(['FP-1'])
   })
 })
+
+describe('lectura de FP incompleta o enlaces desde FP', () => {
+  it('no avisa de tareas ni épicas si FP vino vacío pero las iniciativas mencionan FP', () => {
+    const s = snap({ initiatives: [ini({ key: 'ROAD-1', status: 'WIP' }), ini({ key: 'ROAD-2', status: 'WIP', taskKeys: ['FP-1'] })] })
+    expect(warningsFor(s.initiatives[0], s)).toEqual([])
+  })
+  it('no avisa si la lectura de FP falló', () => {
+    const s = snap({ fpOk: false, initiatives: [ini({ status: 'Ready to dev' })] })
+    expect(warningsFor(s.initiatives[0], s)).toEqual([])
+  })
+  it('la épica enlazada entre las tareas cuenta como épica, no como tarea', () => {
+    const s = snap({
+      initiatives: [ini({ key: 'ROAD-5', status: 'WIP', taskKeys: ['FP-1', 'FP-9'] })],
+      tasks: [task({ key: 'FP-1', epicKey: 'FP-9' })],
+      epics: [{ key: 'FP-9', title: 'Épica', url: null, roadKey: null, taskKeys: ['FP-1'] }]
+    })
+    const l = linkEpicTasks(s)
+    expect(l.initiatives[0].epicKey).toBe('FP-9')
+    expect(l.initiatives[0].taskKeys).toEqual(['FP-1'])
+    expect(warningsFor(l.initiatives[0], l)).toEqual([])
+  })
+  it('suma las tareas que desde FP dicen pertenecer a la iniciativa', () => {
+    const s = snap({
+      initiatives: [ini({ key: 'ROAD-7', status: 'WIP' })],
+      tasks: [task({ key: 'FP-3', epicKey: 'FP-8', roadKeys: ['ROAD-7'] })],
+      epics: [{ key: 'FP-8', title: 'Épica', url: null, roadKey: 'ROAD-7', taskKeys: ['FP-3'] }]
+    })
+    const l = linkEpicTasks(s)
+    expect(l.initiatives[0].taskKeys).toEqual(['FP-3'])
+    expect(warningsFor(l.initiatives[0], l)).toEqual([])
+  })
+})

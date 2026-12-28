@@ -17,7 +17,7 @@ const { role, jiraPrefs, saveJiraPrefs } = await import('../src/main/jira')
 describe('lector de Jira', () => {
   it('por defecto las columnas son el Status de Jira y el lector lee el Status normal', () => {
     expect(jiraPrefs().groupBy).toBe('status')
-    expect(role('ROAD', 'FP')).toContain('el nombre exacto del Status del ticket')
+    expect(role('ROAD', 'FP')).toContain('el valor del campo personalizado llamado «Status»')
     expect(role('ROAD', 'FP')).toContain('En "groupValue" pon siempre null')
     expect(role('ROAD', 'FP', '', '', false, 'Equipo')).toContain('valor del campo «Equipo»')
   })

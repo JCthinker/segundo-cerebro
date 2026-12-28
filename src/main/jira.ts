@@ -108,10 +108,10 @@ export const jiraSyncing = () => !!running
 const str = { type: 'string' } as const
 const strOrNull = { type: ['string', 'null'] } as const
 
-const SNAPSHOT_SCHEMA = {
+const INITIATIVES_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['initiatives', 'tasks', 'epics'],
+  required: ['initiatives'],
   properties: {
     initiatives: {
       type: 'array',
@@ -122,25 +122,33 @@ const SNAPSHOT_SCHEMA = {
         properties: {
           key: str,
           title: str,
-          status: { type: 'string', description: 'Nombre exacto del Status (estado) del ticket en Jira' },
+          status: { type: 'string', description: 'Valor del campo personalizado «Status» de la iniciativa (Backlog 3, Backlog 2, Backlog, Discovery, Ready to refine, Ready to dev, WIP, Done)' },
           quarter: { ...strOrNull, description: 'Valor del campo Quarter, p. ej. «Q1 - 2027»' },
           url: strOrNull,
           developers: { type: 'array', items: str, description: 'Desarrolladores que participan (responsable u otros asignados)' },
-          taskKeys: { type: 'array', items: str, description: 'Claves de las tareas FP relacionadas' },
-          epicKey: { ...strOrNull, description: 'Épica de FP que replica esta iniciativa' },
+          taskKeys: { type: 'array', items: str, description: 'Claves de las tareas FP enlazadas (no la épica)' },
+          epicKey: { ...strOrNull, description: 'Épica de FP enlazada que replica esta iniciativa' },
           updated: { ...strOrNull, description: 'Última actualización, ISO 8601' },
           kpi: { ...strOrNull, description: 'El KPI o métrica que se quiere mover, tal como aparece en la descripción o en un campo; null si no lo hay' },
           sortValue: { ...strOrNull, description: 'Valor del campo por el que se ordena, tal como lo muestra Jira; null si no se pidió orden o está vacío' },
           groupValue: { ...strOrNull, description: 'Valor del campo pedido para las columnas, tal como lo muestra Jira; null si no se pidió o está vacío' }
         }
       }
-    },
+    }
+  }
+} as const
+
+const FP_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['tasks', 'epics'],
+  properties: {
     tasks: {
       type: 'array',
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['key', 'title', 'status', 'url', 'hasDescription', 'estimated', 'epicKey', 'sprint'],
+        required: ['key', 'title', 'status', 'url', 'hasDescription', 'estimated', 'epicKey', 'sprint', 'roadKeys'],
         properties: {
           key: str,
           title: str,
@@ -148,8 +156,9 @@ const SNAPSHOT_SCHEMA = {
           url: strOrNull,
           hasDescription: { type: 'boolean', description: 'Tiene una descripción con contenido real' },
           estimated: { type: 'boolean', description: 'Tiene puntos de historia o estimación' },
-          epicKey: strOrNull,
-          sprint: { ...strOrNull, description: 'Nombre del sprint activo o futuro en el que está' }
+          epicKey: { ...strOrNull, description: 'Épica padre (campo parent)' },
+          sprint: { ...strOrNull, description: 'Nombre del sprint activo o futuro en el que está' },
+          roadKeys: { type: 'array', items: str, description: 'Iniciativas de ROAD enlazadas a esta tarea (enlaces de cualquier tipo)' }
         }
       }
     },
@@ -163,14 +172,15 @@ const SNAPSHOT_SCHEMA = {
           key: str,
           title: str,
           url: strOrNull,
-          roadKey: { ...strOrNull, description: 'Iniciativa de ROAD que replica' },
-          taskKeys: { type: 'array', items: str }
+          roadKey: { ...strOrNull, description: 'Iniciativa de ROAD que replica (por enlace o, si no lo hay, por el mismo título)' },
+          taskKeys: { type: 'array', items: str, description: 'Tareas hijas de la épica (parent = esta épica)' }
         }
       }
     }
   }
 } as const
 
+/** Instrucciones para leer las iniciativas de ROAD. */
 export function role(road: string, fp: string, filter = '', sortField = '', sortDesc = false, groupField = ''): string {
   const group = groupField
     ? `COLUMNAS: en "groupValue" pon el valor del campo «${groupField}» de cada iniciativa, tal como lo muestra Jira (si tiene varios valores, sepáralos con comas; si el nombre no coincide exacto, usa el campo que más se le parezca).\n\n`
@@ -181,20 +191,28 @@ export function role(road: string, fp: string, filter = '', sortField = '', sort
     : 'En "sortValue" pon siempre null.\n\n'
   return `Eres el lector de Jira del «segundo cerebro». Usa SOLO herramientas de lectura de Jira. No crees, cambies ni borres nada.
 
-Tienes que devolver una copia resumida de dos proyectos:
-1. Proyecto ${road} (iniciativas de producto): todas las que no están en Done, y las que pasaron a Done en los últimos 120 días.
-   Por ejemplo, con JQL: project = ${road} AND (statusCategory != Done OR updated >= -120d)
-   - "status": el nombre exacto del Status del ticket, el estado normal de Jira (Backlog 3, Backlog 2, Backlog, Discovery, Ready to refine, Ready to dev, WIP, Done…).
-   - "quarter": el valor del campo personalizado llamado Quarter (formato «Q1 - 2027»), o null.
-   - "developers": el responsable y cualquier desarrollador asignado o mencionado como participante en los campos del ticket.
-   - "kpi": el KPI o métrica que la iniciativa quiere mover, si está en la descripción o en un campo (resúmelo en pocas palabras).
-   - "taskKeys": TODAS las tareas de ${fp} relacionadas con la iniciativa. Mira los enlaces del ticket en las dos direcciones y de cualquier tipo (por ejemplo «Entrega», «is delivered by», «implements», «relates to», «blocks»), sus subtareas e hijos, las tareas que están dentro de su épica de ${fp} y las que la mencionan. Si dudas, inclúyela: es peor decir que no tiene tareas cuando sí las tiene.
-2. Proyecto ${fp} (tareas técnicas y épicas): las que no están terminadas y las terminadas en los últimos 30 días.
-   Por ejemplo: project = ${fp} AND (statusCategory != Done OR updated >= -30d)
-   - Las épicas (tipo Epic) van en "epics", con la iniciativa de ${road} que replican y las tareas que tienen dentro.
-   - El resto va en "tasks". "hasDescription" es true si la descripción tiene contenido real; "estimated" si tiene puntos o estimación.
+Devuelve una copia resumida de las iniciativas del proyecto ${road}: todas las que no están en Done y las que pasaron a Done en los últimos 120 días.
+Por ejemplo, con JQL: project = ${road} AND (statusCategory != Done OR updated >= -120d)
+- "status": el valor del campo personalizado llamado «Status» (no el estado de flujo de Jira, que suele ser «Parking lot»): Backlog 3, Backlog 2, Backlog, Discovery, Ready to refine, Ready to dev, WIP o Done.
+- "quarter": el valor del campo personalizado llamado Quarter (formato «Q1 - 2027»), o null.
+- "developers": el responsable y cualquier desarrollador asignado o mencionado como participante en los campos del ticket.
+- "kpi": el KPI o métrica que la iniciativa quiere mover, si está en un campo o en la descripción (resúmelo en pocas palabras).
+- "taskKeys" y "epicKey": pide el campo «issuelinks» de cada iniciativa (incluido en la búsqueda, sin abrirlas una a una). Cada enlace a un ticket de ${fp} (sobre todo «Polaris work item link» / «is implemented by», pero también cualquier otro tipo) cuenta: si el ticket enlazado es de tipo Epic va en "epicKey"; si no, en "taskKeys". Incluye TODOS los enlaces a ${fp}, sin dejarte ninguno.
 
-${filter ? `Aplica además este filtro a las dos consultas: AND (${filter})\n\n` : ''}${order}${group}Pide a Jira solo los campos que necesitas y pagina hasta tenerlo todo. No inventes datos: si no sabes algo, pon null o una lista vacía.`
+${filter ? `Aplica además este filtro a la consulta: AND (${filter})\n\n` : ''}${order}${group}Pide a Jira solo los campos que necesitas y pagina hasta tenerlo todo. No inventes datos: si no sabes algo, pon null o una lista vacía.`
+}
+
+/** Instrucciones para leer las tareas y épicas de FP. */
+export function fpRole(road: string, fp: string, filter = ''): string {
+  return `Eres el lector de Jira del «segundo cerebro». Usa SOLO herramientas de lectura de Jira. No crees, cambies ni borres nada.
+
+Devuelve una copia resumida del proyecto ${fp} (tareas técnicas y épicas): las que no están terminadas y las terminadas en los últimos 30 días, y además todas las épicas que no estén terminadas aunque sean antiguas.
+Por ejemplo: project = ${fp} AND (statusCategory != Done OR updated >= -30d OR (issuetype = Epic AND statusCategory != Done))
+Pide en la búsqueda los campos summary, status, issuetype, parent, issuelinks, description, sprint y la estimación (story points), y pagina hasta tenerlo todo.
+- Las de tipo Epic van en "epics": "taskKeys" son sus hijas (las tareas cuyo parent es esa épica); "roadKey" es la iniciativa de ${road} enlazada a la épica (si no tiene enlace, la iniciativa de ${road} con el mismo título, si la conoces; si no, null).
+- El resto va en "tasks": "epicKey" es su parent si es una épica; "roadKeys" son las iniciativas de ${road} que aparecen en sus enlaces (issuelinks); "hasDescription" es true si la descripción tiene contenido real; "estimated" si tiene puntos o estimación.
+
+${filter ? `Aplica además este filtro a la consulta: AND (${filter})\n\n` : ''}No inventes datos: si no sabes algo, pon null o una lista vacía. Es muy importante no dejarse ninguna tarea ni épica: si la lista sale vacía, algo ha ido mal.`
 }
 
 /** Lee Jira y guarda la copia. Si ya se está leyendo, espera a esa lectura. */
@@ -209,31 +227,55 @@ export function syncJira(): Promise<JiraSnapshot> {
   return running
 }
 
+function readOnly(task: string, connector: string, system: string, prompt: string, schema: unknown) {
+  return runAgent({
+    task,
+    system: baseSystem(system),
+    prompt,
+    connectors: [connector],
+    canUseTool: async (toolName, input) =>
+      isReadOnlyTool(toolName)
+        ? { behavior: 'allow', updatedInput: input }
+        : { behavior: 'deny', message: 'Esta lectura de Jira es de solo lectura.' },
+    outputSchema: schema as Record<string, unknown>,
+    tier: 'quick',
+    effort: 'low',
+    maxTurns: 40
+  })
+}
+
 async function doSync(): Promise<JiraSnapshot> {
   const connector = await jiraConnector()
   if (!connector) throw setupError('Tu cuenta de Claude no tiene Jira conectado. Conéctalo en claude.ai → Ajustes → Conectores → Atlassian (Jira) y vuelve a intentarlo.')
   const { road, fp } = jiraProjects()
   const prefs = jiraPrefs()
   try {
-    const r = await runAgent({
-      task: 'Jira',
-      system: baseSystem(role(road, fp, prefs.filter, prefs.sortField, prefs.sortDesc, groupFieldOf(prefs))),
-      prompt: `Lee ${road} y ${fp} y devuelve la copia.`,
-      connectors: [connector],
-      canUseTool: async (toolName, input) =>
-        isReadOnlyTool(toolName)
-          ? { behavior: 'allow', updatedInput: input }
-          : { behavior: 'deny', message: 'Esta lectura de Jira es de solo lectura.' },
-      outputSchema: SNAPSHOT_SCHEMA as unknown as Record<string, unknown>,
-      tier: 'quick',
-      effort: 'low',
-      maxTurns: 40
+    // ROAD y FP se leen por separado (y a la vez): leídos juntos, la lectura de FP se quedaba a medias o vacía.
+    const [roadRes, fpRes] = await Promise.allSettled([
+      readOnly('Jira (ROAD)', connector, role(road, fp, prefs.filter, prefs.sortField, prefs.sortDesc, groupFieldOf(prefs)), `Lee ${road} y devuelve la copia.`, INITIATIVES_SCHEMA),
+      readOnly('Jira (FP)', connector, fpRole(road, fp, prefs.filter), `Lee ${fp} y devuelve la copia.`, FP_SCHEMA)
+    ])
+    if (roadRes.status === 'rejected') throw roadRes.reason
+    const ini = roadRes.value.structured as Pick<JiraSnapshot, 'initiatives'> | null
+    if (!ini?.initiatives) throw new Error('Claude no devolvió los datos de Jira.')
+    const fpData = fpRes.status === 'fulfilled' ? (fpRes.value.structured as Pick<JiraSnapshot, 'tasks' | 'epics'> | null) : null
+    const fpOk = !!fpData && (fpData.tasks.length > 0 || fpData.epics.length > 0)
+    // Si FP falló o vino vacío, se conserva lo último bueno y no se avisa de tareas ni épicas.
+    const prev = getSnapshot()
+    const tasks = fpOk ? fpData!.tasks : (prev?.tasks ?? [])
+    const epics = fpOk ? fpData!.epics : (prev?.epics ?? [])
+    const snap: JiraSnapshot = withPositions({
+      at: new Date().toISOString(),
+      initiatives: ini.initiatives,
+      tasks,
+      epics,
+      fpOk,
+      sortField: prefs.sortField,
+      sortDesc: prefs.sortDesc,
+      groupField: groupFieldOf(prefs)
     })
-    const data = r.structured as Omit<JiraSnapshot, 'at'> | null
-    if (!data) throw new Error('Claude no devolvió los datos de Jira.')
-    const snap: JiraSnapshot = withPositions({ at: new Date().toISOString(), ...data, sortField: prefs.sortField, sortDesc: prefs.sortDesc, groupField: groupFieldOf(prefs) })
     db.setSetting(SNAPSHOT_KEY, JSON.stringify(snap))
-    db.setSetting(ERROR_KEY, null)
+    db.setSetting(ERROR_KEY, fpOk ? null : `No se pudieron leer las tareas de ${fp}; mientras tanto no se avisa de tareas ni épicas.`)
     markAiOk()
     return snap
   } catch (e) {

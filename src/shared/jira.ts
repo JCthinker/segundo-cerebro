@@ -38,6 +38,8 @@ export interface JiraTask {
   estimated: boolean
   epicKey: string | null
   sprint: string | null
+  /** Iniciativas de ROAD a las que está enlazada (vistas desde la tarea). */
+  roadKeys?: string[]
 }
 
 export interface JiraEpic {
@@ -58,6 +60,18 @@ export interface JiraSnapshot {
   initiatives: JiraInitiative[]
   tasks: JiraTask[]
   epics: JiraEpic[]
+  /** false si la lectura de FP falló o vino incompleta: entonces no se avisa de tareas ni épicas. */
+  fpOk?: boolean
+}
+
+/**
+ * ¿Se puede fiar de lo leído de FP? No, si la lectura falló o si vino vacía cuando las
+ * iniciativas sí mencionan tareas de FP (la lectura se quedó a medias).
+ */
+export function fpReliable(snap: JiraSnapshot): boolean {
+  if (snap.fpOk === false) return false
+  if (!snap.tasks.length && !snap.epics.length && snap.initiatives.some((i) => i.taskKeys.length)) return false
+  return true
 }
 
 export type StageId = 'backlog3' | 'backlog2' | 'backlog' | 'discovery' | 'refine' | 'dev' | 'wip' | 'done' | 'other'
@@ -122,13 +136,14 @@ export function warningsFor(i: JiraInitiative, snap: JiraSnapshot): Warning[] {
 
   if (stage === 'discovery' && !i.developers.length) out.push({ text: 'Discovery sin desarrollador', tone: 'danger' })
 
-  if (stage === 'dev' || stage === 'wip') {
+  if ((stage === 'dev' || stage === 'wip') && fpReliable(snap)) {
     if (!i.taskKeys.length) out.push({ text: 'Sin tareas FP', tone: 'danger' })
     const notReady = tasks.filter((t) => !taskReady(t)).length
     if (notReady) out.push({ text: notReady === 1 ? '1 FP sin preparar' : `${notReady} FP sin preparar`, tone: 'warning' })
     const epic = i.epicKey ? snap.epics.find((e) => e.key === i.epicKey) : snap.epics.find((e) => e.roadKey === i.key)
-    if (!epic) out.push({ text: 'Sin épica', tone: 'warning' })
-    else if (!sameSet(epic.taskKeys, i.taskKeys)) out.push({ text: 'La épica no cuadra', tone: 'warning' })
+    // Enlazada a una épica que no vino en la lectura de FP: tiene épica, aunque no se pueda comparar.
+    if (!epic && !i.epicKey) out.push({ text: 'Sin épica', tone: 'warning' })
+    else if (epic && !sameSet(epic.taskKeys, i.taskKeys)) out.push({ text: 'La épica no cuadra', tone: 'warning' })
   }
   return out
 }
@@ -339,16 +354,24 @@ export function hiddenColumns(p: JiraPrefs, by: GroupBy): string[] {
  */
 export function linkEpicTasks(snap: JiraSnapshot): JiraSnapshot {
   const up = (k: string) => k.toUpperCase()
+  const epicKeys = new Set(snap.epics.map((e) => up(e.key)))
   return {
     ...snap,
     initiatives: snap.initiatives.map((i) => {
-      const epic = (i.epicKey && snap.epics.find((e) => up(e.key) === up(i.epicKey!))) || snap.epics.find((e) => e.roadKey && up(e.roadKey) === up(i.key))
-      if (!epic) return i
-      const keys = [...i.taskKeys]
+      // Si entre sus tareas se coló la épica, es su épica, no una tarea.
+      const linkedEpic = i.taskKeys.find((k) => epicKeys.has(up(k)))
+      const epicKey = i.epicKey ?? linkedEpic ?? null
+      const own = i.taskKeys.filter((k) => !epicKeys.has(up(k)))
+      const epic = (epicKey && snap.epics.find((e) => up(e.key) === up(epicKey))) || snap.epics.find((e) => e.roadKey && up(e.roadKey) === up(i.key))
+      const keys = [...own]
       const seen = new Set(keys.map(up))
-      const fromEpic = [...epic.taskKeys, ...snap.tasks.filter((t) => t.epicKey && up(t.epicKey) === up(epic.key)).map((t) => t.key)]
-      for (const k of fromEpic) if (!seen.has(up(k))) (seen.add(up(k)), keys.push(k))
-      return { ...i, epicKey: i.epicKey ?? epic.key, taskKeys: keys }
+      const push = (k: string) => {
+        if (!seen.has(up(k)) && !epicKeys.has(up(k))) (seen.add(up(k)), keys.push(k))
+      }
+      // Tareas que, vistas desde FP, dicen que pertenecen a esta iniciativa.
+      for (const t of snap.tasks) if (t.roadKeys?.some((r) => up(r) === up(i.key))) push(t.key)
+      if (epic) for (const k of [...epic.taskKeys, ...snap.tasks.filter((t) => t.epicKey && up(t.epicKey) === up(epic.key)).map((t) => t.key)]) push(k)
+      return { ...i, epicKey: epic?.key ?? epicKey, taskKeys: keys }
     })
   }
 }
